@@ -1,9 +1,9 @@
 /**
  * Cloud Functions implementing BACKEND_SPECIFICATION.md §17/§21 — the sole
  * code path permitted to write computed session, alert, report, and
- * live-monitoring data into Firestore, per §0's trust boundary. Not
- * deployed as part of this pass (requires the project owner's Firebase
- * CLI access) — built and unit-tested locally, ready to deploy.
+ * live-monitoring data into Firestore, per §0's trust boundary. Deployed
+ * from the authenticated vikzar-prod release pipeline and covered by the
+ * build/unit-test checks in CI.
  */
 import { setGlobalOptions } from "firebase-functions/v2";
 
@@ -41,6 +41,10 @@ export { joinTeamAsCoach } from "./callable/joinTeamAsCoach";
 // data via RazContext rather than trusting a client-supplied assessment.
 export { razAsk } from "./callable/razAsk";
 export { razDailyBrief } from "./callable/razDailyBrief";
+export { getRazSessionToken } from "./callable/getRazSessionToken";
+export { generateRazVisual } from "./callable/generateRazVisual";
+export { synthesizeSpeech } from "./callable/synthesizeSpeech";
+export { recordEpisodicMemory } from "./callable/recordEpisodicMemory";
 
 // Firestore-triggered.
 export { fanOutLiveMonitoring } from "./triggers/fanOutLiveMonitoring";
@@ -48,6 +52,7 @@ export { onSessionCompleted } from "./triggers/onSessionCompleted";
 export { onAlertCreated } from "./triggers/onAlertCreated";
 export { onReportCreated } from "./triggers/onReportCreated";
 export { onPlannedSessionCreated } from "./triggers/onPlannedSessionCreated";
+export { onUserProfileWritten } from "./triggers/onUserProfileWritten";
 
 // Scheduled.
 export { deviceHeartbeatMonitor } from "./scheduled/deviceHeartbeatMonitor";

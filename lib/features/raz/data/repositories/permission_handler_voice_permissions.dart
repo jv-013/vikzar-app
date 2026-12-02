@@ -1,6 +1,4 @@
-import 'dart:io' show Platform;
-
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb, TargetPlatform;
 import 'package:permission_handler/permission_handler.dart' as ph;
 
 import '../../domain/repositories/raz_voice_permissions.dart';
@@ -20,17 +18,17 @@ import '../../domain/repositories/raz_voice_permissions.dart';
 /// generically, so this stays a declared platform gap, not a swallowed
 /// crash.
 class PermissionHandlerVoicePermissions implements RazVoicePermissions {
-  bool get _isSupportedPlatform => !kIsWeb && !Platform.isMacOS;
-
   @override
   Future<RazPermissionStatus> check() async {
-    if (!_isSupportedPlatform) return RazPermissionStatus.unsupported;
+    if (kIsWeb) return RazPermissionStatus.granted;
+    if (defaultTargetPlatform == TargetPlatform.macOS) return RazPermissionStatus.unsupported;
     return _map(await ph.Permission.microphone.status);
   }
 
   @override
   Future<RazPermissionStatus> request() async {
-    if (!_isSupportedPlatform) return RazPermissionStatus.unsupported;
+    if (kIsWeb) return RazPermissionStatus.granted;
+    if (defaultTargetPlatform == TargetPlatform.macOS) return RazPermissionStatus.unsupported;
     final current = await ph.Permission.microphone.status;
     if (current.isGranted || current.isPermanentlyDenied) return _map(current);
     return _map(await ph.Permission.microphone.request());
@@ -38,7 +36,7 @@ class PermissionHandlerVoicePermissions implements RazVoicePermissions {
 
   @override
   Future<void> openSettings() async {
-    if (!_isSupportedPlatform) return;
+    if (kIsWeb || defaultTargetPlatform == TargetPlatform.macOS) return;
     await ph.openAppSettings();
   }
 

@@ -81,7 +81,7 @@ void main() {
     });
 
     testWidgets('shows an honest empty state when the team has no players', (tester) async {
-      await _pump(tester, members: const []);
+      await _pump(tester);
 
       expect(find.text('No players yet.'), findsOneWidget);
     });

@@ -101,7 +101,53 @@ coverage/
 .env*
 !.env.example
 
+# ==============================================================================
+# Python Virtual Environments, Tooling & Caches
+# ==============================================================================
+.venv/
+venv/
+ENV/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+*.egg-info/
+.ipynb_checkpoints/
+
+# ==============================================================================
+# ML Training Datasets & Raw Voice Audio (PRIVATE BIOMETRIC DATA)
+# ==============================================================================
+tools/raz_wake_training/dataset_v3/positives/*.wav
+tools/raz_wake_training/dataset_v3/negatives/*.wav
+tools/raz_wake_training/dataset_*/positives/*.wav
+tools/raz_wake_training/dataset_*/negatives/*.wav
+tools/raz_wake_training/models/*.keras
+tools/raz_wake_training/models/*.h5
+tools/raz_wake_training/models/*.npy
+diagnostic_*.wav
+*.wav
+!assets/**/*.wav
+
+# ==============================================================================
+# Android & Gradle Build Artifacts
+# ==============================================================================
+/android/build/
+/android/.gradle/
+/android/app/build/
+.gradle/
+reports/problems/
+
+# ==============================================================================
+# Firebase & Local Tooling Caches
+# ==============================================================================
+.firebase/
+
 # Web related
+
+# Local browser/e2e artifacts (screenshots and traces stay outside Git)
+.playwright-cli/
+output/
 
 # Exceptions to above rules
 !**/ios/**/default.mode1v3

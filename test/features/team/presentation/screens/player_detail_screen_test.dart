@@ -4,11 +4,13 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:vikzar/core/result/result.dart';
 import 'package:vikzar/design_system/theme/app_theme.dart';
+import 'package:vikzar/features/team/domain/models/team.dart';
+import 'package:vikzar/features/team/presentation/controllers/team_roster_controller.dart';
 import 'package:vikzar/features/team/presentation/screens/player_detail_screen.dart';
 import 'package:vikzar/shared/models/app_user.dart';
 import 'package:vikzar/shared/models/player_profile.dart';
 import 'package:vikzar/shared/models/user_workspaces.dart';
-import 'package:vikzar/shared/repositories/user_repository_impl.dart';
+import 'package:vikzar/shared/providers/current_app_user_provider.dart';
 
 Future<void> _pump(WidgetTester tester, {required AppUser? user}) async {
   tester.view.physicalSize = const Size(800, 1400);
@@ -19,7 +21,34 @@ Future<void> _pump(WidgetTester tester, {required AppUser? user}) async {
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
-        watchUserProvider('p1').overrideWith((ref) => Stream.value(Result.success(user))),
+        currentAppUserProvider.overrideWithValue(
+          const AppUser(
+            uid: 'coach1',
+            email: 'coach@example.com',
+            workspaces: UserWorkspaces(coach: CoachWorkspace(teamIds: ['team1'])),
+          ),
+        ),
+        teamRosterProvider('team1').overrideWith(
+          (ref) => Stream.value(
+            Result.success(
+              user == null
+                  ? const <TeamMember>[]
+                  : [
+                      TeamMember(
+                        uid: 'p1',
+                        displayName: user.displayName ?? '',
+                        position: user.playerProfile?.position?.name,
+                        trainingStatus: user.playerProfile?.trainingStatus?.name,
+                        injuryTypes: user.playerProfile?.injuryTypes
+                                .map((value) => value.name)
+                                .toList() ??
+                            const [],
+                        recoveryTimeframe: user.playerProfile?.recoveryTimeframe?.name,
+                      ),
+                    ],
+            ),
+          ),
+        ),
       ],
       child: MaterialApp(theme: AppTheme.dark(), home: const PlayerDetailScreen(uid: 'p1')),
     ),
@@ -35,12 +64,12 @@ void main() {
       (tester) async {
         await _pump(
           tester,
-          user: AppUser(
+          user: const AppUser(
             uid: 'p1',
             email: 'p1@example.com',
             displayName: 'Alex Keeper',
-            workspaces: const UserWorkspaces(player: PlayerWorkspace()),
-            playerProfile: const PlayerProfile(
+            workspaces: UserWorkspaces(player: PlayerWorkspace()),
+            playerProfile: PlayerProfile(
               position: PlayingPosition.goalkeeper,
               trainingStatus: TrainingStatus.fullyAvailable,
             ),
@@ -67,12 +96,12 @@ void main() {
     ) async {
       await _pump(
         tester,
-        user: AppUser(
+        user: const AppUser(
           uid: 'p1',
           email: 'p1@example.com',
           displayName: 'Alex Keeper',
-          workspaces: const UserWorkspaces(player: PlayerWorkspace()),
-          playerProfile: const PlayerProfile(
+          workspaces: UserWorkspaces(player: PlayerWorkspace()),
+          playerProfile: PlayerProfile(
             trainingStatus: TrainingStatus.unavailable,
             injuryTypes: {InjuryType.ankle},
             recoveryTimeframe: RecoveryTimeframe.oneToTwoMonths,

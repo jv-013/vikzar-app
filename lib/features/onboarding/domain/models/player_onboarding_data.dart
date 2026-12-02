@@ -19,6 +19,8 @@ export '../../../../shared/models/player_profile.dart'
         PreferredFoot,
         PlayingPosition,
         TrainingStatus,
+        InjuryType,
+        RecoveryTimeframe,
         PlayerProfile;
 
 class PlayerProfileData {
@@ -30,6 +32,8 @@ class PlayerProfileData {
     this.preferredFoot,
     this.position,
     this.trainingStatus,
+    this.injuryTypes = const {},
+    this.recoveryTimeframe,
   });
 
   final String name;
@@ -39,6 +43,8 @@ class PlayerProfileData {
   final PreferredFoot? preferredFoot;
   final PlayingPosition? position;
   final TrainingStatus? trainingStatus;
+  final Set<InjuryType> injuryTypes;
+  final RecoveryTimeframe? recoveryTimeframe;
 
   bool get isComplete =>
       name.trim().isNotEmpty &&
@@ -110,5 +116,7 @@ class PlayerOnboardingData {
     preferredFoot: profile.preferredFoot,
     position: profile.position,
     trainingStatus: profile.trainingStatus,
+    injuryTypes: profile.injuryTypes,
+    recoveryTimeframe: profile.recoveryTimeframe,
   );
 }

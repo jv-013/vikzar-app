@@ -36,7 +36,11 @@ export const onSessionCompleted = onDocumentUpdated("sessions/{sessionId}", asyn
 
     if (teamId != null) {
       tasks.push(
-        db().collection("teams").doc(teamId).collection("liveMonitoring").doc(playerId).delete()
+        db().runTransaction(async (tx) => {
+          const live = db().collection("teams").doc(teamId).collection("liveMonitoring").doc(playerId);
+          const current = await tx.get(live);
+          if (current.data()?.["sessionId"] === sessionId) tx.delete(live);
+        })
       );
     }
 

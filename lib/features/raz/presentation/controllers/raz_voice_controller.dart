@@ -1,29 +1,34 @@
 import 'dart:async';
 
-import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../shared/providers/current_app_user_provider.dart';
 import '../../../../shared/providers/current_uid_provider.dart';
+import '../../../live_monitoring/domain/models/live_squad_readout.dart';
 import '../../data/providers/raz_speech_providers.dart';
+import '../../data/repositories/raz_voice_preset_mapper.dart';
+import '../../data/router/raz_intent_router_impl.dart';
+import '../../data/tools/raz_tool_registry_impl.dart';
+import '../../domain/audio/raz_audio_activity.dart';
+import '../../domain/context/raz_context_engine.dart';
+import '../../domain/models/raz_state.dart';
+import '../../domain/models/raz_voice_preset.dart';
 import '../../domain/models/raz_voice_settings.dart';
 import '../../domain/models/raz_voice_state.dart';
 import '../../domain/repositories/raz_repository.dart';
+import '../../domain/tools/raz_tool.dart';
 import 'raz_conversation_controller.dart';
 import 'raz_conversation_manager.dart';
 import 'raz_voice_settings_controller.dart';
 
+export '../../domain/models/raz_state.dart' show RazState;
 export '../../domain/models/raz_voice_state.dart' show RazVoiceState;
 
-/// Voice as another interface to the same intelligence — never a
-/// separate pipeline. The microphone only ever produces text that flows
-/// through the exact same [RazConversationController.ask] path a typed
-/// question would; speech output only ever reads back the exact same
-/// `RazResponse.text` a typed answer already shows on screen.
+/// Central voice & interaction controller for RAZ.
 ///
-/// **RC2.1:** The former `voiceSettings.enabled` gate has been removed —
-/// push-to-talk and TTS are always available. Only the wake-word toggle
-/// (`wakeWordEnabled`) remains as a separate opt-in.
-class RazVoiceController extends Notifier<RazVoiceState> with WidgetsBindingObserver {
+/// Connects the Conversation Core to the Intent Router, Context Engine,
+/// Tool Registry, and Chat Handler.
+class RazVoiceController extends Notifier<RazVoiceState> {
   RazVoiceController(this.audience);
 
   final RazAudience audience;
@@ -32,16 +37,69 @@ class RazVoiceController extends Notifier<RazVoiceState> with WidgetsBindingObse
   @override
   RazVoiceState build() {
     ref.watch(currentUidProvider);
-    final synthesizer = ref.read(razSpeechSynthesizerProvider);
+    final synthesizer = ref.read(audience == RazAudience.coach
+        ? razLocalSpeechSynthesizerProvider
+        : razSpeechSynthesizerProvider);
+    final audioActivity = ref.read(razAudioActivitySourceProvider);
+
     _manager = RazConversationManager(
       recognizer: ref.read(razSpeechRecognizerProvider),
       synthesizer: synthesizer,
-      wakeWordEngine: ref.read(razWakeWordEngineProvider),
       permissions: ref.read(razVoicePermissionsProvider),
-      askRaz: (question, {required onSentence}) async {
+      audioActivitySource: audioActivity,
+      routeCommand: (command, {required onSentence, required onProgress}) async {
+        if (audience == RazAudience.coach && isLiveSquadQuestion(command)) {
+          final response = await ref
+              .read(razConversationControllerProvider(audience).notifier)
+              .ask(command, mode: RazConversationMode.voice, onSentence: onSentence);
+          return response?.text;
+        }
+        final contextEngine = ref.read(razContextEngineProvider);
+        final intentRouter = ref.read(razIntentRouterProvider);
+        final toolRegistry = ref.read(razToolRegistryProvider);
+
+        // 1. Assemble scoped context
+        final contextSnapshot = await contextEngine.assembleContext(audience: audience);
+
+        // 2. Classify Intent
+        final intent = await intentRouter.routeIntent(
+          command,
+          audience: audience,
+          context: contextSnapshot,
+        );
+
+        // 3. Dispatch to Tool Registry if target tool exists
+        if (intent.targetTool != null) {
+          onProgress(RazState.working);
+          final toolContext = RazToolContext(
+            user: ref.read(currentAppUserProvider),
+            audience: audience,
+            contextSnapshot: contextSnapshot,
+          );
+
+          final result = await toolRegistry.executeTool(
+            intent.targetTool!,
+            toolContext,
+            intent.parameters,
+          );
+
+          // Record in conversation history for the chat surface
+          ref.read(razConversationControllerProvider(audience).notifier).recordToolTurn(
+            userQuestion: command,
+            summary: result.userSummary,
+            artifact: result.artifact,
+          );
+
+          onSentence(result.userSummary);
+          return result.userSummary;
+        }
+
+        // 4. Default: Conversational LLM via Chat Handler
+        onProgress(RazState.thinking);
         final response = await ref
             .read(razConversationControllerProvider(audience).notifier)
-            .ask(question, mode: RazConversationMode.voice, onSentence: onSentence);
+            .ask(command, mode: RazConversationMode.voice, onSentence: onSentence);
+
         return response?.text;
       },
       onStateChanged: (voiceState) => state = voiceState,
@@ -52,51 +110,36 @@ class RazVoiceController extends Notifier<RazVoiceState> with WidgetsBindingObse
       synthesizer.setVolume(settings.speechVolume);
     }
 
-    Future<void> applyVoice(String? voiceName) async {
-      if (voiceName == null) return;
+    Future<void> applyVoice(String? presetName) async {
+      if (presetName == null) return;
+      final preset = RazVoicePreset.values.where((p) => p.name == presetName).firstOrNull;
+      if (preset == null) return;
+
       final voices = await synthesizer.availableVoices();
-      final match = voices.where((v) => v.name == voiceName).firstOrNull;
-      if (match != null) await synthesizer.setVoice(match);
+      final resolvedList = resolveVoicePresets(voices);
+      final match = resolvedList.where((r) => r.preset == preset).firstOrNull;
+      if (match != null) {
+        final physicalVoice = voices.where((v) => v.name == match.voiceName).firstOrNull;
+        if (physicalVoice != null) await synthesizer.setVoice(physicalVoice);
+      }
     }
 
     applyPreferences(ref.read(razVoiceSettingsControllerProvider));
-    unawaited(applyVoice(ref.read(razVoiceSettingsControllerProvider).voiceName));
+    unawaited(applyVoice(ref.read(razVoiceSettingsControllerProvider).presetName));
     ref.listen(razVoiceSettingsControllerProvider, (previous, next) {
       if (previous?.speechRate != next.speechRate || previous?.speechVolume != next.speechVolume) {
         applyPreferences(next);
       }
-      if (previous?.voiceName != next.voiceName) {
-        unawaited(applyVoice(next.voiceName));
-      }
-      if (previous?.wakeWordEnabled != next.wakeWordEnabled) {
-        unawaited(setWakeWordEnabled(next.wakeWordEnabled));
+      if (previous?.presetName != next.presetName) {
+        unawaited(applyVoice(next.presetName));
       }
     });
 
-    WidgetsBinding.instance.addObserver(this);
     ref.onDispose(() {
-      WidgetsBinding.instance.removeObserver(this);
       _manager.dispose();
     });
 
     return _manager.state;
-  }
-
-  @override
-  // ignore: avoid_renaming_method_parameters
-  void didChangeAppLifecycleState(AppLifecycleState lifecycleState) {
-    final wakeWordEnabled = ref.read(razVoiceSettingsControllerProvider).wakeWordEnabled;
-
-    switch (lifecycleState) {
-      case AppLifecycleState.resumed:
-        if (wakeWordEnabled) _manager.armWakeWord();
-      case AppLifecycleState.paused:
-      case AppLifecycleState.inactive:
-      case AppLifecycleState.detached:
-      case AppLifecycleState.hidden:
-        unawaited(_manager.stopListening());
-        if (wakeWordEnabled) _manager.disarmWakeWord();
-    }
   }
 
   Future<void> startListening() => _manager.startListening();
@@ -109,12 +152,10 @@ class RazVoiceController extends Notifier<RazVoiceState> with WidgetsBindingObse
 
   Future<void> replay(String text) => _manager.replay(text);
 
-  Future<void> setWakeWordEnabled(bool enabled) {
-    return enabled ? _manager.armWakeWord() : _manager.disarmWakeWord();
-  }
+  Future<void> setWakeWordEnabled(bool enabled) async {}
 }
 
-final razVoiceControllerProvider = NotifierProvider.autoDispose
-    .family<RazVoiceController, RazVoiceState, RazAudience>(
+final razVoiceControllerProvider =
+    NotifierProvider.family<RazVoiceController, RazVoiceState, RazAudience>(
       RazVoiceController.new,
     );

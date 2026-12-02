@@ -4,6 +4,7 @@ import * as logger from "firebase-functions/logger";
 import { db } from "../lib/admin";
 import { requireIngestionPrincipal, resolveSessionScope } from "../lib/ingestionAuth";
 import { parseSubmitReportPayload } from "../contracts/types";
+import { enforceRateLimit } from "../lib/rateLimit";
 
 /**
  * BACKEND_SPECIFICATION.md §17/§21.7 — creates `reports/{reportId}` with
@@ -21,6 +22,7 @@ import { parseSubmitReportPayload } from "../contracts/types";
  */
 export const submitReport = onCall(async (request) => {
   const claims = requireIngestionPrincipal(request);
+  await enforceRateLimit(request.auth!.uid, "submitReport", { maxCalls: 60, windowSeconds: 60 });
   const payload = parseSubmitReportPayload(request.data);
 
   const { sessionTeamId } = await resolveSessionScope(claims, payload.sessionId, payload.teamId);

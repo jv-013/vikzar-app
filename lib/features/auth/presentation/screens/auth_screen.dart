@@ -55,12 +55,16 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     // a single-use code and needlessly risks an "already used" error
     // racing the real one.
     //
-    // Web-excluded: `app_links` reopens a *native* app via a custom
-    // scheme/universal link — meaningless on web, where following the
-    // emailed link simply loads this same page fresh at that URL, and
-    // its native event channel isn't implemented there (validated:
-    // browser testing surfaced an uncaught MissingPluginException).
-    if (!kIsWeb) {
+    // Web: check if current URL has email-link parameters on initial page load
+    // Mobile: listen to incoming app links via deepLinkServiceProvider
+    if (kIsWeb) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final uri = Uri.base;
+        if (ref.read(authControllerProvider.notifier).isSignInWithEmailLink(uri.toString())) {
+          _handleIncomingLink(uri);
+        }
+      });
+    } else {
       _linkSubscription = ref.read(deepLinkServiceProvider).linkStream.listen(_handleIncomingLink);
     }
   }
@@ -122,6 +126,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                             ref.read(authControllerProvider.notifier).resendMagicLink(),
                         onEditEmail: () =>
                             ref.read(authControllerProvider.notifier).editEmail(),
+                        onCompleteWithLink: (link) =>
+                            ref.read(authControllerProvider.notifier).completeSignInWithLink(link),
                       )
                     : _SignInStep(
                         key: const ValueKey('sign-in'),
@@ -253,7 +259,7 @@ class _SignInStep extends StatelessWidget {
   }
 }
 
-class _CheckYourEmailStep extends StatelessWidget {
+class _CheckYourEmailStep extends StatefulWidget {
   const _CheckYourEmailStep({
     super.key,
     required this.email,
@@ -261,6 +267,7 @@ class _CheckYourEmailStep extends StatelessWidget {
     required this.errorText,
     required this.onResend,
     required this.onEditEmail,
+    required this.onCompleteWithLink,
   });
 
   final String email;
@@ -268,6 +275,27 @@ class _CheckYourEmailStep extends StatelessWidget {
   final String? errorText;
   final VoidCallback onResend;
   final VoidCallback onEditEmail;
+  final void Function(String link) onCompleteWithLink;
+
+  @override
+  State<_CheckYourEmailStep> createState() => _CheckYourEmailStepState();
+}
+
+class _CheckYourEmailStepState extends State<_CheckYourEmailStep> {
+  final _linkController = TextEditingController();
+
+  @override
+  void dispose() {
+    _linkController.dispose();
+    super.dispose();
+  }
+
+  void _submitLink() {
+    final link = _linkController.text.trim();
+    if (link.isNotEmpty) {
+      widget.onCompleteWithLink(link);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -286,27 +314,27 @@ class _CheckYourEmailStep extends StatelessWidget {
             style: theme.textTheme.bodyLarge?.copyWith(color: theme.colorScheme.onSurfaceVariant),
             children: [
               const TextSpan(text: "We've sent a sign-in link to "),
-              TextSpan(text: email, style: TextStyle(color: theme.colorScheme.onSurface)),
+              TextSpan(text: widget.email, style: TextStyle(color: theme.colorScheme.onSurface)),
               const TextSpan(text: '. Open it on this device to continue.'),
             ],
           ),
         ),
-        if (errorText != null) ...[
+        if (widget.errorText != null) ...[
           const SizedBox(height: SpacingTokens.space16),
-          Text(errorText!, style: TextStyle(color: theme.colorScheme.error)),
+          Text(widget.errorText!, style: TextStyle(color: theme.colorScheme.error)),
         ],
         const SizedBox(height: SpacingTokens.space24),
         Row(
           children: [
             TextButton(
-              onPressed: isLoading ? null : onResend,
+              onPressed: widget.isLoading ? null : widget.onResend,
               child: Text(
                 'Resend link',
                 style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.primary),
               ),
             ),
             TextButton(
-              onPressed: isLoading ? null : onEditEmail,
+              onPressed: widget.isLoading ? null : widget.onEditEmail,
               child: Text(
                 'Edit email',
                 style: theme.textTheme.bodyMedium?.copyWith(
@@ -316,7 +344,40 @@ class _CheckYourEmailStep extends StatelessWidget {
             ),
           ],
         ),
-        if (isLoading) ...[
+        const SizedBox(height: SpacingTokens.space24),
+        Divider(color: theme.colorScheme.onSurface.withValues(alpha: 0.12)),
+        const SizedBox(height: SpacingTokens.space16),
+        Text(
+          'Using a desktop browser or separate tab?',
+          style: theme.textTheme.titleSmall?.copyWith(
+            color: theme.colorScheme.onSurface,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: SpacingTokens.space8),
+        Text(
+          'Right-click "Sign in to Vikzar" in your email, copy the link address, and paste it here:',
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: SpacingTokens.space12),
+        VikzarTextField(
+          label: 'Paste sign-in link from email',
+          controller: _linkController,
+          enabled: !widget.isLoading,
+          onSubmitted: (_) => _submitLink(),
+        ),
+        const SizedBox(height: SpacingTokens.space12),
+        Align(
+          alignment: Alignment.centerRight,
+          child: VikzarButton(
+            label: 'Complete sign-in',
+            isLoading: widget.isLoading,
+            onPressed: widget.isLoading ? null : _submitLink,
+          ),
+        ),
+        if (widget.isLoading) ...[
           const SizedBox(height: SpacingTokens.space16),
           Center(
             child: SizedBox(

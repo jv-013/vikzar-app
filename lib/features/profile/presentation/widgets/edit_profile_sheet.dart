@@ -158,187 +158,209 @@ class _EditPlayerProfileFormState extends ConsumerState<_EditPlayerProfileForm> 
     final theme = Theme.of(context);
     return SafeArea(
       child: Padding(
-        padding: EdgeInsets.only(
-          left: SpacingTokens.space20,
-          right: SpacingTokens.space20,
-          top: SpacingTokens.space20,
-          bottom: MediaQuery.of(context).viewInsets.bottom + SpacingTokens.space20,
-        ),
+        padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Edit Profile', style: theme.textTheme.titleLarge),
-            const SizedBox(height: SpacingTokens.space20),
-            VikzarTextField(
-              label: 'Name',
-              controller: _nameController,
-              enabled: !_isSaving,
-            ),
-            const SizedBox(height: SpacingTokens.space16),
-            VikzarTextField(
-              label: 'Age',
-              controller: _ageController,
-              keyboardType: TextInputType.number,
-              enabled: !_isSaving,
-            ),
-            const SizedBox(height: SpacingTokens.space16),
-            Row(
-              children: [
-                Expanded(
-                  child: VikzarTextField(
-                    label: 'Height (cm)',
-                    controller: _heightController,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    enabled: !_isSaving,
+            Flexible(
+              child: SingleChildScrollView(
+                child: Padding(
+                  padding: const EdgeInsets.only(
+                    left: SpacingTokens.space20,
+                    right: SpacingTokens.space20,
+                    top: SpacingTokens.space20,
+                    bottom: SpacingTokens.space20,
                   ),
-                ),
-                const SizedBox(width: SpacingTokens.space16),
-                Expanded(
-                  child: VikzarTextField(
-                    label: 'Weight (kg)',
-                    controller: _weightController,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    enabled: !_isSaving,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: SpacingTokens.space20),
-            Text('Level', style: theme.textTheme.titleSmall),
-            const SizedBox(height: SpacingTokens.space8),
-            VikzarSegmentedControl<PlayingLevel>(
-              options: PlayingLevel.values,
-              labelBuilder: (level) => level.label,
-              selected: _level,
-              onChanged: (value) => setState(() => _level = value),
-            ),
-            const SizedBox(height: SpacingTokens.space20),
-            Text('Preferred Foot', style: theme.textTheme.titleSmall),
-            const SizedBox(height: SpacingTokens.space8),
-            VikzarSegmentedControl<PreferredFoot>(
-              options: PreferredFoot.values,
-              labelBuilder: (foot) => foot.label,
-              selected: _foot,
-              onChanged: (value) => setState(() => _foot = value),
-            ),
-            const SizedBox(height: SpacingTokens.space20),
-            Text('Playing Position', style: theme.textTheme.titleSmall),
-            const SizedBox(height: SpacingTokens.space8),
-            VikzarChipGroup<PlayingPosition>(
-              options: PlayingPosition.values,
-              labelBuilder: (position) => position.label,
-              selected: {?_position},
-              multiSelect: false,
-              onChanged: (selection) => setState(
-                () => _position = selection.isEmpty ? null : selection.first,
-              ),
-            ),
-            const SizedBox(height: SpacingTokens.space20),
-            Text('Training Status', style: theme.textTheme.titleSmall),
-            const SizedBox(height: SpacingTokens.space8),
-            OutlinedButton(
-              onPressed: () {
-                VikzarBottomSheet.show<void>(
-                  context,
-                  builder: (context) {
-                    final bottomSheetTheme = Theme.of(context);
-                    return SafeArea(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: SpacingTokens.space16),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: SpacingTokens.space24),
-                              child: Text('Training Status', style: bottomSheetTheme.textTheme.titleLarge),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Edit Profile', style: theme.textTheme.titleLarge),
+                      const SizedBox(height: SpacingTokens.space20),
+                      VikzarTextField(
+                        label: 'Name',
+                        controller: _nameController,
+                        enabled: !_isSaving,
+                      ),
+                      const SizedBox(height: SpacingTokens.space16),
+                      VikzarTextField(
+                        label: 'Age',
+                        controller: _ageController,
+                        keyboardType: TextInputType.number,
+                        enabled: !_isSaving,
+                      ),
+                      const SizedBox(height: SpacingTokens.space16),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: VikzarTextField(
+                              label: 'Height (cm)',
+                              controller: _heightController,
+                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                              enabled: !_isSaving,
                             ),
-                            const SizedBox(height: SpacingTokens.space16),
-                            ...TrainingStatus.values.map((status) {
-                              final isSelected = _trainingStatus == status;
-                              return ListTile(
-                                title: Text(status.label),
-                                subtitle: Text(
-                                  switch (status) {
-                                    TrainingStatus.fullyAvailable => 'Ready for full team training and match play.',
-                                    TrainingStatus.individualTraining => 'Cleared for modified or individual work only.',
-                                    TrainingStatus.returnToPlay => 'In late-stage rehabilitation protocols.',
-                                    TrainingStatus.unavailable => 'Currently sidelined due to injury or illness.',
-                                  },
-                                  style: bottomSheetTheme.textTheme.bodySmall,
+                          ),
+                          const SizedBox(width: SpacingTokens.space16),
+                          Expanded(
+                            child: VikzarTextField(
+                              label: 'Weight (kg)',
+                              controller: _weightController,
+                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                              enabled: !_isSaving,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: SpacingTokens.space20),
+                      Text('Level', style: theme.textTheme.titleSmall),
+                      const SizedBox(height: SpacingTokens.space8),
+                      VikzarSegmentedControl<PlayingLevel>(
+                        options: PlayingLevel.values,
+                        labelBuilder: (level) => level.label,
+                        selected: _level,
+                        onChanged: (value) => setState(() => _level = value),
+                      ),
+                      const SizedBox(height: SpacingTokens.space20),
+                      Text('Preferred Foot', style: theme.textTheme.titleSmall),
+                      const SizedBox(height: SpacingTokens.space8),
+                      VikzarSegmentedControl<PreferredFoot>(
+                        options: PreferredFoot.values,
+                        labelBuilder: (foot) => foot.label,
+                        selected: _foot,
+                        onChanged: (value) => setState(() => _foot = value),
+                      ),
+                      const SizedBox(height: SpacingTokens.space20),
+                      Text('Playing Position', style: theme.textTheme.titleSmall),
+                      const SizedBox(height: SpacingTokens.space8),
+                      VikzarChipGroup<PlayingPosition>(
+                        options: PlayingPosition.values,
+                        labelBuilder: (position) => position.label,
+                        selected: {?_position},
+                        multiSelect: false,
+                        onChanged: (selection) => setState(
+                          () => _position = selection.isEmpty ? null : selection.first,
+                        ),
+                      ),
+                      const SizedBox(height: SpacingTokens.space20),
+                      Text('Training Status', style: theme.textTheme.titleSmall),
+                      const SizedBox(height: SpacingTokens.space8),
+                      OutlinedButton(
+                        onPressed: () {
+                          VikzarBottomSheet.show<void>(
+                            context,
+                            builder: (context) {
+                              final bottomSheetTheme = Theme.of(context);
+                              return SafeArea(
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(vertical: SpacingTokens.space16),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Padding(
+                                        padding: const EdgeInsets.symmetric(horizontal: SpacingTokens.space24),
+                                        child: Text('Training Status', style: bottomSheetTheme.textTheme.titleLarge),
+                                      ),
+                                      const SizedBox(height: SpacingTokens.space16),
+                                      ...TrainingStatus.values.map((status) {
+                                        final isSelected = _trainingStatus == status;
+                                        return ListTile(
+                                          title: Text(status.label),
+                                          subtitle: Text(
+                                            switch (status) {
+                                              TrainingStatus.fullyAvailable => 'Ready for full team training and match play.',
+                                              TrainingStatus.individualTraining => 'Cleared for modified or individual work only.',
+                                              TrainingStatus.returnToPlay => 'In late-stage rehabilitation protocols.',
+                                              TrainingStatus.unavailable => 'Currently sidelined due to injury or illness.',
+                                            },
+                                            style: bottomSheetTheme.textTheme.bodySmall,
+                                          ),
+                                          trailing: isSelected
+                                              ? Icon(Symbols.check, color: bottomSheetTheme.colorScheme.secondary)
+                                              : null,
+                                          onTap: () {
+                                            setState(() => _trainingStatus = status);
+                                            Navigator.pop(context);
+                                          },
+                                        );
+                                      }),
+                                    ],
+                                  ),
                                 ),
-                                trailing: isSelected
-                                    ? Icon(Symbols.check, color: bottomSheetTheme.colorScheme.secondary)
-                                    : null,
-                                onTap: () {
-                                  setState(() => _trainingStatus = status);
-                                  Navigator.pop(context);
-                                },
                               );
-                            }),
+                            },
+                          );
+                        },
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(_trainingStatus?.label ?? 'Select Status'),
+                            const SizedBox(width: SpacingTokens.space8),
+                            const Icon(Symbols.expand_more, size: 16),
                           ],
                         ),
                       ),
-                    );
-                  },
-                );
-              },
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(_trainingStatus?.label ?? 'Select Status'),
-                  const SizedBox(width: SpacingTokens.space8),
-                  const Icon(Symbols.expand_more, size: 16),
-                ],
-              ),
-            ),
-            VikzarExpandableSection(
-              expanded: _showInjuryDetail,
-              child: Padding(
-                padding: const EdgeInsets.only(top: SpacingTokens.space20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Injury Type', style: theme.textTheme.titleSmall),
-                    const SizedBox(height: SpacingTokens.space8),
-                    VikzarChipGroup<InjuryType>(
-                      options: InjuryType.values,
-                      labelBuilder: (type) => type.label,
-                      selected: _injuryTypes,
-                      onChanged: (selection) => setState(() => _injuryTypes = selection),
-                    ),
-                    const SizedBox(height: SpacingTokens.space20),
-                    Text('Expected Recovery', style: theme.textTheme.titleSmall),
-                    const SizedBox(height: SpacingTokens.space8),
-                    VikzarChipGroup<RecoveryTimeframe>(
-                      options: RecoveryTimeframe.values,
-                      labelBuilder: (timeframe) => timeframe.label,
-                      selected: {?_recoveryTimeframe},
-                      multiSelect: false,
-                      onChanged: (selection) => setState(
-                        () => _recoveryTimeframe =
-                            selection.isEmpty ? null : selection.first,
+                      VikzarExpandableSection(
+                        expanded: _showInjuryDetail,
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: SpacingTokens.space20),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('Injury Type', style: theme.textTheme.titleSmall),
+                              const SizedBox(height: SpacingTokens.space8),
+                              VikzarChipGroup<InjuryType>(
+                                options: InjuryType.values,
+                                labelBuilder: (type) => type.label,
+                                selected: _injuryTypes,
+                                onChanged: (selection) => setState(() => _injuryTypes = selection),
+                              ),
+                              const SizedBox(height: SpacingTokens.space20),
+                              Text('Expected Recovery', style: theme.textTheme.titleSmall),
+                              const SizedBox(height: SpacingTokens.space8),
+                              VikzarChipGroup<RecoveryTimeframe>(
+                                options: RecoveryTimeframe.values,
+                                labelBuilder: (timeframe) => timeframe.label,
+                                selected: {?_recoveryTimeframe},
+                                multiSelect: false,
+                                onChanged: (selection) => setState(
+                                  () => _recoveryTimeframe =
+                                      selection.isEmpty ? null : selection.first,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
-                    ),
-                  ],
+                      if (_failure != null) ...[
+                        const SizedBox(height: SpacingTokens.space12),
+                        Text(
+                          FailureMessageMapper.toMessage(_failure!),
+                          style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.error),
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
               ),
             ),
-            if (_failure != null) ...[
-              const SizedBox(height: SpacingTokens.space12),
-              Text(
-                FailureMessageMapper.toMessage(_failure!),
-                style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.error),
-              ),
-            ],
-            const SizedBox(height: SpacingTokens.space24),
-            Align(
-              alignment: Alignment.centerRight,
-              child: VikzarButton(
-                label: 'Save',
-                isLoading: _isSaving,
-                onPressed: _isSaving ? null : _save,
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: SpacingTokens.space20, vertical: SpacingTokens.space12),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton(
+                    onPressed: _isSaving ? null : () => Navigator.of(context).pop(),
+                    child: const Text('Cancel'),
+                  ),
+                  const SizedBox(width: SpacingTokens.space12),
+                  VikzarButton(
+                    label: 'Save',
+                    isLoading: _isSaving,
+                    onPressed: _isSaving ? null : _save,
+                  ),
+                ],
               ),
             ),
           ],
@@ -445,64 +467,86 @@ class _EditCoachProfileFormState extends ConsumerState<_EditCoachProfileForm> {
     final theme = Theme.of(context);
     return SafeArea(
       child: Padding(
-        padding: EdgeInsets.only(
-          left: SpacingTokens.space20,
-          right: SpacingTokens.space20,
-          top: SpacingTokens.space20,
-          bottom: MediaQuery.of(context).viewInsets.bottom + SpacingTokens.space20,
-        ),
+        padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Edit Profile', style: theme.textTheme.titleLarge),
-            const SizedBox(height: SpacingTokens.space20),
-            VikzarTextField(label: 'Name', controller: _nameController, enabled: !_isSaving),
-            const SizedBox(height: SpacingTokens.space16),
-            VikzarTextField(
-              label: 'Age',
-              controller: _ageController,
-              keyboardType: TextInputType.number,
-              enabled: !_isSaving,
-            ),
-            const SizedBox(height: SpacingTokens.space16),
-            VikzarTextField(
-              label: 'Role',
-              controller: _titleController,
-              enabled: !_isSaving,
-            ),
-            const SizedBox(height: SpacingTokens.space16),
-            VikzarTextField(
-              label: 'Club',
-              controller: _clubController,
-              enabled: !_isSaving,
-            ),
-            const SizedBox(height: SpacingTokens.space16),
-            VikzarTextField(
-              label: 'Coaching License',
-              controller: _licenseController,
-              enabled: !_isSaving,
-            ),
-            const SizedBox(height: SpacingTokens.space16),
-            VikzarTextField(
-              label: 'Academy',
-              controller: _academyController,
-              enabled: !_isSaving,
-            ),
-            if (_failure != null) ...[
-              const SizedBox(height: SpacingTokens.space12),
-              Text(
-                FailureMessageMapper.toMessage(_failure!),
-                style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.error),
+            Flexible(
+              child: SingleChildScrollView(
+                child: Padding(
+                  padding: const EdgeInsets.only(
+                    left: SpacingTokens.space20,
+                    right: SpacingTokens.space20,
+                    top: SpacingTokens.space20,
+                    bottom: SpacingTokens.space20,
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Edit Profile', style: theme.textTheme.titleLarge),
+                      const SizedBox(height: SpacingTokens.space20),
+                      VikzarTextField(label: 'Name', controller: _nameController, enabled: !_isSaving),
+                      const SizedBox(height: SpacingTokens.space16),
+                      VikzarTextField(
+                        label: 'Age',
+                        controller: _ageController,
+                        keyboardType: TextInputType.number,
+                        enabled: !_isSaving,
+                      ),
+                      const SizedBox(height: SpacingTokens.space16),
+                      VikzarTextField(
+                        label: 'Role',
+                        controller: _titleController,
+                        enabled: !_isSaving,
+                      ),
+                      const SizedBox(height: SpacingTokens.space16),
+                      VikzarTextField(
+                        label: 'Club',
+                        controller: _clubController,
+                        enabled: !_isSaving,
+                      ),
+                      const SizedBox(height: SpacingTokens.space16),
+                      VikzarTextField(
+                        label: 'Coaching License',
+                        controller: _licenseController,
+                        enabled: !_isSaving,
+                      ),
+                      const SizedBox(height: SpacingTokens.space16),
+                      VikzarTextField(
+                        label: 'Academy',
+                        controller: _academyController,
+                        enabled: !_isSaving,
+                      ),
+                      if (_failure != null) ...[
+                        const SizedBox(height: SpacingTokens.space12),
+                        Text(
+                          FailureMessageMapper.toMessage(_failure!),
+                          style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.error),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
               ),
-            ],
-            const SizedBox(height: SpacingTokens.space24),
-            Align(
-              alignment: Alignment.centerRight,
-              child: VikzarButton(
-                label: 'Save',
-                isLoading: _isSaving,
-                onPressed: _isSaving ? null : _save,
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: SpacingTokens.space20, vertical: SpacingTokens.space12),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton(
+                    onPressed: _isSaving ? null : () => Navigator.of(context).pop(),
+                    child: const Text('Cancel'),
+                  ),
+                  const SizedBox(width: SpacingTokens.space12),
+                  VikzarButton(
+                    label: 'Save',
+                    isLoading: _isSaving,
+                    onPressed: _isSaving ? null : _save,
+                  ),
+                ],
               ),
             ),
           ],

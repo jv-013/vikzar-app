@@ -177,54 +177,86 @@ List<Widget> _playerSections(BuildContext context, PlayerProfile profile) {
         subtitle: profile.recoveryTimeframe?.label ?? 'Not set',
       ),
     ],
-    const VikzarSectionHeader('Player Stats'),
+    const VikzarSectionHeader('Player Profile'),
     Padding(
       padding: const EdgeInsets.symmetric(horizontal: SpacingTokens.space16),
-      child: Card(
-        elevation: 0,
-        margin: EdgeInsets.zero,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(SpacingTokens.space12),
-          side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(SpacingTokens.space16),
-          child: Column(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final crossAxisCount = constraints.maxWidth > 340 ? 3 : 2;
+          return GridView.count(
+            crossAxisCount: crossAxisCount,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            mainAxisSpacing: SpacingTokens.space8,
+            crossAxisSpacing: SpacingTokens.space8,
+            childAspectRatio: 0.95,
+            padding: EdgeInsets.zero,
             children: [
-              _ProfileStatRow('Level', profile.level?.label ?? 'Not set'),
-              const Divider(height: SpacingTokens.space16),
-              _ProfileStatRow('Preferred Foot', profile.preferredFoot?.label ?? 'Not set'),
-              const Divider(height: SpacingTokens.space16),
-              _ProfileStatRow(
-                'Build',
-                '${profile.heightCm?.toStringAsFixed(0) ?? '--'} cm • ${profile.weightKg?.toStringAsFixed(0) ?? '--'} kg',
-              ),
-              const Divider(height: SpacingTokens.space16),
-              _ProfileStatRow('Age', profile.age?.toString() ?? 'Not set'),
+              _StatCard(label: 'Position', value: profile.position?.label ?? '--', icon: Symbols.sports_soccer),
+              _StatCard(label: 'Level', value: profile.level?.label ?? '--', icon: Symbols.equalizer),
+              _StatCard(label: 'Foot', value: profile.preferredFoot?.label ?? '--', icon: Symbols.directions_run),
+              _StatCard(label: 'Age', value: profile.age?.toString() ?? '--', icon: Symbols.cake),
+              _StatCard(label: 'Height', value: profile.heightCm != null ? '${profile.heightCm!.toStringAsFixed(0)} cm' : '--', icon: Symbols.height),
+              _StatCard(label: 'Weight', value: profile.weightKg != null ? '${profile.weightKg!.toStringAsFixed(0)} kg' : '--', icon: Symbols.monitor_weight),
             ],
-          ),
-        ),
+          );
+        },
       ),
     ),
-    const SizedBox(height: SpacingTokens.space8),
+    const SizedBox(height: SpacingTokens.space16),
   ];
 }
 
-class _ProfileStatRow extends StatelessWidget {
-  const _ProfileStatRow(this.label, this.value);
+class _StatCard extends StatelessWidget {
+  const _StatCard({required this.label, required this.value, required this.icon});
   final String label;
   final String value;
+  final IconData icon;
   
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: SpacingTokens.space4),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    return Container(
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
+        borderRadius: BorderRadius.circular(SpacingTokens.space12),
+        border: Border.all(color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5)),
+      ),
+      padding: const EdgeInsets.symmetric(
+        horizontal: SpacingTokens.space8,
+        vertical: SpacingTokens.space8,
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Text(label, style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
-          Text(value, style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.bold)),
+          Icon(icon, size: 20, color: theme.colorScheme.primary),
+          const SizedBox(height: SpacingTokens.space4),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              value,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                fontWeight: FontWeight.bold,
+                height: 1.1,
+              ),
+              textAlign: TextAlign.center,
+              maxLines: 1,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            label.toUpperCase(),
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+              fontSize: 10,
+              letterSpacing: 0.5,
+              fontWeight: FontWeight.w600,
+            ),
+            textAlign: TextAlign.center,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
         ],
       ),
     );
@@ -285,6 +317,12 @@ class _CoachTeamSection extends ConsumerWidget {
           title: 'Invite Players',
           subtitle: teamId == null ? 'Create a team first' : 'Share an invite code',
           onTap: teamId == null ? null : () => showInvitePlayersDialog(context, teamId),
+        ),
+        VikzarListRow(
+          leading: Icon(Symbols.admin_panel_settings, color: theme.colorScheme.secondary),
+          title: 'Invite Coaches',
+          subtitle: teamId == null ? 'Create a team first' : 'Share a coach invite code',
+          onTap: teamId == null ? null : () => showInviteCoachesDialog(context, teamId),
         ),
         VikzarListRow(
           leading: Icon(Symbols.group, color: theme.colorScheme.secondary),

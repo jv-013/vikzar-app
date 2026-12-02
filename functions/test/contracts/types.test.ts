@@ -79,7 +79,7 @@ describe("parseIngestLiveTickPayload", () => {
   it("parses the exact §21.4 example payload", () => {
     const result = parseIngestLiveTickPayload(valid);
     expect(result.sequenceNumber).toBe(412);
-    expect(result.metrics.riskLevel).toBe("low");
+    expect(result.metrics).toMatchObject({ riskLevel: "low" });
     expect(result.deviceBattery).toEqual(valid.deviceBattery);
   });
 
@@ -87,7 +87,7 @@ describe("parseIngestLiveTickPayload", () => {
     const { emgActivation, ...requiredMetrics } = valid.metrics;
     void emgActivation;
     const result = parseIngestLiveTickPayload({ ...valid, metrics: requiredMetrics });
-    expect(result.metrics.emgActivation).toBeUndefined();
+    expect(result.metrics).toMatchObject({ emgActivation: undefined });
   });
 
   it("accepts the additive risk-engine sub-score fields", () => {
@@ -106,9 +106,7 @@ describe("parseIngestLiveTickPayload", () => {
         muscleBalanceStatus: "balanced",
       },
     });
-    expect(result.metrics.confidence).toBe(0.82);
-    expect(result.metrics.fatigueLevel).toBe("moderate");
-    expect(result.metrics.muscleBalanceStatus).toBe("balanced");
+    expect(result.metrics).toMatchObject({ confidence: 0.82, fatigueLevel: "moderate", muscleBalanceStatus: "balanced" });
   });
 
   it("rejects a missing required metrics field", () => {
@@ -216,15 +214,14 @@ describe("parseCompleteSessionPayload", () => {
   it("parses the exact §21.5 example payload", () => {
     const result = parseCompleteSessionPayload(valid);
     expect(result.status).toBe("completed");
-    expect(result.summaryMetrics.totalImpacts).toBe(288);
-    expect(result.summaryMetrics.riskFactors).toEqual([]);
+    expect(result.summaryMetrics).toMatchObject({ totalImpacts: 288, riskFactors: [] });
   });
 
   it("allows omitting muscleFatigueIndex (no EMG band worn)", () => {
     const { muscleFatigueIndex, ...rest } = valid.summaryMetrics;
     void muscleFatigueIndex;
     const result = parseCompleteSessionPayload({ ...valid, summaryMetrics: rest });
-    expect(result.summaryMetrics.muscleFatigueIndex).toBeUndefined();
+    expect(result.summaryMetrics).toMatchObject({ muscleFatigueIndex: undefined });
   });
 
   it("rejects an invalid status", () => {
@@ -433,5 +430,25 @@ describe("parseRazDailyBriefPayload", () => {
     expect(() => parseRazDailyBriefPayload({ audience: "player", evilField: "x" })).toThrow(
       HttpsError
     );
+  });
+});
+
+describe("measured capture contract", () => {
+  const base = {
+    sessionId: "session-1", playerId: "player-1", teamId: "team-1",
+    connectionStatus: "connected", sequenceNumber: 1, tickTimestamp: "2026-11-27T12:00:00Z",
+  };
+  it("accepts measured peaks without fill-in risk or impact values", () => {
+    expect(parseIngestLiveTickPayload({ ...base, metrics: { peakAccelerationG: 2.5 } }).metrics)
+      .toEqual({ peakAccelerationG: 2.5 });
+    expect(() => parseIngestLiveTickPayload({ ...base, metrics: { peakAccelerationG: 2.5, riskScore: 0 } }))
+      .toThrow();
+  });
+
+  it("rejects non-integer sequences and peaks outside the sensor envelope", () => {
+    expect(() => parseIngestLiveTickPayload({ ...base, sequenceNumber: 1.5, metrics: { peakAccelerationG: 2.5 } }))
+      .toThrow();
+    expect(() => parseIngestLiveTickPayload({ ...base, metrics: { peakAccelerationG: 30 } }))
+      .toThrow();
   });
 });

@@ -10,22 +10,26 @@ import '../../data/repositories/team_repository_impl.dart';
 /// duplicated in both. Previously each caller showed the team's raw
 /// `teamId` as if it were an invite code, with no backend behind it.
 void showInvitePlayersDialog(BuildContext context, String teamId) {
-  showDialog<void>(
-    context: context,
-    builder: (context) => _InvitePlayersDialog(teamId: teamId),
-  );
+  showDialog<void>(context: context, builder: (context) => _TeamInviteDialog(teamId: teamId, role: 'player'));
 }
 
-class _InvitePlayersDialog extends ConsumerStatefulWidget {
-  const _InvitePlayersDialog({required this.teamId});
+/// Generates a separate, privilege-bearing coach invite. A team ID alone is
+/// never sufficient to join as a coach.
+void showInviteCoachesDialog(BuildContext context, String teamId) {
+  showDialog<void>(context: context, builder: (context) => _TeamInviteDialog(teamId: teamId, role: 'coach'));
+}
+
+class _TeamInviteDialog extends ConsumerStatefulWidget {
+  const _TeamInviteDialog({required this.teamId, required this.role});
 
   final String teamId;
+  final String role;
 
   @override
-  ConsumerState<_InvitePlayersDialog> createState() => _InvitePlayersDialogState();
+  ConsumerState<_TeamInviteDialog> createState() => _TeamInviteDialogState();
 }
 
-class _InvitePlayersDialogState extends ConsumerState<_InvitePlayersDialog> {
+class _TeamInviteDialogState extends ConsumerState<_TeamInviteDialog> {
   String? _code;
   String? _errorText;
   bool _isLoading = true;
@@ -43,7 +47,7 @@ class _InvitePlayersDialogState extends ConsumerState<_InvitePlayersDialog> {
     });
     final result = await ref
         .read(teamRepositoryProvider)
-        .createTeamInvite(teamId: widget.teamId, regenerate: regenerate);
+        .createTeamInvite(teamId: widget.teamId, regenerate: regenerate, role: widget.role);
     if (!mounted) return;
     result.fold(
       onSuccess: (code) => setState(() {
@@ -61,7 +65,7 @@ class _InvitePlayersDialogState extends ConsumerState<_InvitePlayersDialog> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return AlertDialog(
-      title: const Text('Invite Players'),
+      title: Text(widget.role == 'coach' ? 'Invite Coaches' : 'Invite Players'),
       content: SizedBox(
         width: 280,
         child: _isLoading
@@ -86,7 +90,9 @@ class _InvitePlayersDialogState extends ConsumerState<_InvitePlayersDialog> {
                     )
                   else ...[
                     Text(
-                      'Share this code — a player enters it to join your team:',
+                      widget.role == 'coach'
+                          ? 'Share this code with a trusted coach. It grants coach access to your team:'
+                          : 'Share this code — a player enters it to join your team:',
                       style: theme.textTheme.bodyMedium,
                     ),
                     const SizedBox(height: SpacingTokens.space12),

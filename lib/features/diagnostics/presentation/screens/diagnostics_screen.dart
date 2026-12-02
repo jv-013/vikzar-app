@@ -16,7 +16,6 @@ import '../../../raz/domain/repositories/raz_repository.dart';
 import '../../../raz/domain/repositories/raz_voice_permissions.dart';
 import '../../../raz/presentation/controllers/raz_conversation_controller.dart';
 import '../../../raz/presentation/controllers/raz_voice_controller.dart';
-import '../../../raz/presentation/controllers/raz_voice_settings_controller.dart';
 import '../../data/firestore_connectivity_provider.dart';
 
 final _diagnosticsAppVersionProvider = FutureProvider<String>((ref) async {
@@ -50,7 +49,6 @@ class DiagnosticsScreen extends ConsumerWidget {
     final firestoreConnectivity = ref.watch(firestoreConnectivityProvider);
     final lastCall = ref.watch(razCallMetricsProvider);
     final voiceState = ref.watch(razVoiceControllerProvider(_audience));
-    final voiceSettings = ref.watch(razVoiceSettingsControllerProvider);
     final conversation = ref.watch(razConversationControllerProvider(_audience));
     final versionAsync = ref.watch(_diagnosticsAppVersionProvider);
 
@@ -117,12 +115,6 @@ class DiagnosticsScreen extends ConsumerWidget {
               title: 'Permission',
               subtitle: _permissionLabel(voiceState.permissionStatus),
             ),
-            VikzarListRow(
-              title: 'Wake word',
-              subtitle:
-                  '${voiceSettings.wakeWordEnabled ? 'enabled in Settings' : 'off (default)'} — '
-                  'armed=${voiceState.wakeWordArmed}',
-            ),
             const VikzarSectionHeader('Conversation'),
             VikzarListRow(
               title: '${workspace.label} thread',
@@ -139,7 +131,7 @@ class DiagnosticsScreen extends ConsumerWidget {
                   : 'awareness level ${lastRazMessage!.response!.awareness.level}, '
                         'confidence ${lastRazMessage.response!.confidence.name}',
             ),
-            VikzarListRow(
+            const VikzarListRow(
               title: 'Reasoning provider',
               subtitle: 'Not exposed to the client, by design — RAZ never reveals which '
                   'model answered (RAZ_VOICE_ARCHITECTURE.md).',

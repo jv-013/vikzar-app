@@ -66,11 +66,13 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
       appBar: AppBar(title: const Text('Team')),
       body: SafeArea(
         child: teamId == null
-            ? const FadeScaleIn(
-                child: SectionEmptyState(
-                  icon: Symbols.group_off,
-                  headline: 'No team yet.',
-                  body: 'Create or join a team to see your roster here.',
+            ? const Center(
+                child: FadeScaleIn(
+                  child: SectionEmptyState(
+                    icon: Symbols.group_off,
+                    headline: 'No team yet.',
+                    body: 'Create or join a team to see your roster here.',
+                  ),
                 ),
               )
             : _RosterView(

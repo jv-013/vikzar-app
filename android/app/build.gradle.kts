@@ -12,13 +12,28 @@ plugins {
 
 // Release signing — real keystore, credentials kept out of source control
 // (`android/key.properties`, `android/keystore/*.jks` are both gitignored).
-// `keystoreProperties` is empty (not absent) when the file doesn't exist,
-// so a debug checkout without the keystore still configures — see the
-// release `signingConfig` fallback below.
+// A local checkout may still build with the debug key for iteration, but CI or
+// a release operator can require the real keystore with
+// `REQUIRE_RELEASE_SIGNING=true` (or `-PrequireReleaseSigning=true`).
 val keystoreProperties = Properties()
 val keystorePropertiesFile = rootProject.file("key.properties")
 if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(FileInputStream(keystorePropertiesFile))
+}
+val requireReleaseSigning = providers.gradleProperty("requireReleaseSigning").orNull == "true" ||
+    System.getenv("REQUIRE_RELEASE_SIGNING") == "true"
+if (requireReleaseSigning && !keystorePropertiesFile.exists()) {
+    throw GradleException(
+        "Release signing is required, but android/key.properties is missing. " +
+            "Provide the ignored key.properties and keystore before packaging."
+    )
+}
+val configuredReleaseKeystore = keystoreProperties["storeFile"]?.toString()?.let(rootProject::file)
+if (requireReleaseSigning && configuredReleaseKeystore?.isFile != true) {
+    throw GradleException(
+        "Release signing is required, but the configured keystore file is missing. " +
+            "Restore the ignored .jks file before packaging."
+    )
 }
 
 android {
@@ -59,10 +74,9 @@ android {
 
     buildTypes {
         release {
-            // Real release keystore when `android/key.properties` is present
-            // (see the top of this file); falls back to the debug keys only
-            // for a checkout that genuinely doesn't have the keystore, so
-            // `flutter run --release` still works for local iteration.
+            // Real release keystore when `android/key.properties` is present;
+            // the debug fallback is only for local iteration. Production CI
+            // must set REQUIRE_RELEASE_SIGNING=true.
             signingConfig = if (keystorePropertiesFile.exists()) {
                 signingConfigs.getByName("release")
             } else {

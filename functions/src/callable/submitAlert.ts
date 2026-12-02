@@ -4,6 +4,7 @@ import * as logger from "firebase-functions/logger";
 import { db } from "../lib/admin";
 import { requireIngestionPrincipal, resolveSessionScope } from "../lib/ingestionAuth";
 import { parseSubmitAlertPayload } from "../contracts/types";
+import { enforceRateLimit } from "../lib/rateLimit";
 
 /**
  * BACKEND_SPECIFICATION.md §17/§21.6 — creates `alerts/{alertId}`
@@ -21,6 +22,7 @@ import { parseSubmitAlertPayload } from "../contracts/types";
  */
 export const submitAlert = onCall(async (request) => {
   const claims = requireIngestionPrincipal(request);
+  await enforceRateLimit(request.auth!.uid, "submitAlert", { maxCalls: 120, windowSeconds: 60 });
   const payload = parseSubmitAlertPayload(request.data);
 
   const { sessionTeamId } = await resolveSessionScope(claims, payload.sessionId, payload.teamId);

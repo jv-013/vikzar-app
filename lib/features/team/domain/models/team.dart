@@ -39,6 +39,9 @@ class TeamMember {
     this.avatarUrl,
     this.jerseyNumber,
     this.position,
+    this.trainingStatus,
+    this.injuryTypes = const [],
+    this.recoveryTimeframe,
     this.role = 'player',
     this.status = 'active',
   });
@@ -48,6 +51,9 @@ class TeamMember {
   final String? avatarUrl;
   final int? jerseyNumber;
   final String? position;
+  final String? trainingStatus;
+  final List<String> injuryTypes;
+  final String? recoveryTimeframe;
   final String role;
   final String status;
 
@@ -58,6 +64,9 @@ class TeamMember {
       avatarUrl: data['avatarUrl'] as String?,
       jerseyNumber: (data['jerseyNumber'] as num?)?.toInt(),
       position: data['position'] as String?,
+      trainingStatus: data['trainingStatus'] as String?,
+      injuryTypes: (data['injuryTypes'] as List<dynamic>?)?.whereType<String>().toList() ?? const [],
+      recoveryTimeframe: data['recoveryTimeframe'] as String?,
       role: data['role'] as String? ?? 'player',
       status: data['status'] as String? ?? 'active',
     );

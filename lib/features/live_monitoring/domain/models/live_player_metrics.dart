@@ -8,6 +8,7 @@ library;
 enum LiveConnectionStatus {
   connected,
   degraded,
+  reconnecting,
   disconnected;
 
   static LiveConnectionStatus fromName(String? name) {
@@ -27,11 +28,11 @@ enum LiveRiskLevel {
   high,
   critical;
 
-  static LiveRiskLevel fromName(String? name) {
+  static LiveRiskLevel? fromName(String? name) {
     for (final value in LiveRiskLevel.values) {
       if (value.name == name) return value;
     }
-    return LiveRiskLevel.low;
+    return null;
   }
 }
 
@@ -42,10 +43,11 @@ class LivePlayerMetrics {
     required this.displayName,
     required this.connectionStatus,
     required this.lastTickAt,
-    required this.currentRiskScore,
-    required this.currentRiskLevel,
-    required this.currentLoad,
-    required this.cumulativeImpacts,
+    this.currentRiskScore,
+    this.currentRiskLevel,
+    this.currentLoad,
+    this.cumulativeImpacts,
+    this.peakAccelerationG,
     this.deviceBattery = const {},
     this.updatedAt,
   });
@@ -54,11 +56,18 @@ class LivePlayerMetrics {
   final String sessionId;
   final String displayName;
   final LiveConnectionStatus connectionStatus;
-  final DateTime lastTickAt;
-  final double currentRiskScore;
-  final LiveRiskLevel currentRiskLevel;
-  final double currentLoad;
-  final int cumulativeImpacts;
+  final DateTime? lastTickAt;
+  final double? currentRiskScore;
+  final LiveRiskLevel? currentRiskLevel;
+  final double? currentLoad;
+  final int? cumulativeImpacts;
+  final double? peakAccelerationG;
+
+  bool isStaleAt(DateTime now) {
+    final tickAt = lastTickAt;
+    return tickAt == null ||
+        now.difference(tickAt) > const Duration(seconds: 5);
+  }
 
   /// Keyed by `deviceId`, value 0-100. May be empty — `deviceBattery` is an
   /// optional field per §1.4.
@@ -83,11 +92,12 @@ class LivePlayerMetrics {
       sessionId: data['sessionId'] as String? ?? '',
       displayName: data['displayName'] as String? ?? '',
       connectionStatus: LiveConnectionStatus.fromName(data['connectionStatus'] as String?),
-      lastTickAt: (data['lastTickAt'] as DateTime?) ?? DateTime.now(),
-      currentRiskScore: (data['currentRiskScore'] as num?)?.toDouble() ?? 0.0,
+      lastTickAt: data['lastTickAt'] as DateTime?,
+      currentRiskScore: (data['currentRiskScore'] as num?)?.toDouble(),
       currentRiskLevel: LiveRiskLevel.fromName(data['currentRiskLevel'] as String?),
-      currentLoad: (data['currentLoad'] as num?)?.toDouble() ?? 0.0,
-      cumulativeImpacts: (data['cumulativeImpacts'] as num?)?.toInt() ?? 0,
+      currentLoad: (data['currentLoad'] as num?)?.toDouble(),
+      cumulativeImpacts: (data['cumulativeImpacts'] as num?)?.toInt(),
+      peakAccelerationG: (data['peakAccelerationG'] as num?)?.toDouble(),
       deviceBattery: rawBattery is Map
           ? rawBattery.map((key, value) => MapEntry(key as String, (value as num).toInt()))
           : const {},

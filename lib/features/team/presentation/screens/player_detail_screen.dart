@@ -6,11 +6,11 @@ import '../../../../design_system/components/vikzar_list_row.dart';
 import '../../../../design_system/components/vikzar_section_header.dart';
 import '../../../../design_system/components/vikzar_status_chip.dart';
 import '../../../../design_system/tokens/spacing.dart';
-import '../../../../shared/models/app_user.dart';
 import '../../../../shared/models/player_profile.dart';
-import '../../../../shared/repositories/user_repository_impl.dart';
 import '../../../../shared/widgets/fade_scale_in.dart';
 import '../../../../shared/widgets/section_empty_state.dart';
+import '../../domain/models/team.dart';
+import '../controllers/team_roster_controller.dart';
 
 /// Player Detail — DESIGN_SPECIFICATION.md §21, **new at Phase 9**, pushed
 /// from the Team screen. A coach-facing, read-only view of one player:
@@ -31,14 +31,17 @@ class PlayerDetailScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final userAsync = ref.watch(watchUserProvider(uid));
+    final teamId = ref.watch(coachTeamIdProvider);
+    final rosterAsync = teamId == null ? null : ref.watch(teamRosterProvider(teamId));
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(title: const Text('Player')),
       body: SafeArea(
         child: FadeScaleIn(
-          child: userAsync.when(
+          child: rosterAsync == null
+              ? const SectionEmptyState(icon: Symbols.person_off, headline: 'Player not found.')
+              : rosterAsync.when(
             loading: () => const Center(child: CircularProgressIndicator()),
             error: (_, _) => const SectionEmptyState(
               icon: Symbols.error,
@@ -46,14 +49,16 @@ class PlayerDetailScreen extends ConsumerWidget {
               body: 'Check your connection and try again.',
             ),
             data: (result) => result.fold(
-              onSuccess: (user) {
-                if (user == null) {
+              onSuccess: (members) {
+                final matching = members.where((entry) => entry.uid == uid);
+                final member = matching.isEmpty ? null : matching.first;
+                if (member == null) {
                   return const SectionEmptyState(
                     icon: Symbols.person_off,
                     headline: 'Player not found.',
                   );
                 }
-                return _PlayerDetailBody(user: user);
+                return _PlayerDetailBody(member: member);
               },
               onFailure: (_) => const SectionEmptyState(
                 icon: Symbols.error,
@@ -69,17 +74,15 @@ class PlayerDetailScreen extends ConsumerWidget {
 }
 
 class _PlayerDetailBody extends StatelessWidget {
-  const _PlayerDetailBody({required this.user});
+  const _PlayerDetailBody({required this.member});
 
-  final AppUser user;
+  final TeamMember member;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final profile = user.playerProfile ?? const PlayerProfile();
-    final name = (user.displayName ?? '').trim();
-    final showInjuryDetail =
-        profile.trainingStatus != null && profile.trainingStatus != TrainingStatus.fullyAvailable;
+    final trainingStatus = TrainingStatus.fromName(member.trainingStatus);
+    final showInjuryDetail = trainingStatus != null && trainingStatus != TrainingStatus.fullyAvailable;
 
     return ListView(
       children: [
@@ -93,11 +96,11 @@ class _PlayerDetailBody extends StatelessWidget {
                 child: Icon(Symbols.person, size: 40, color: theme.colorScheme.onSurface),
               ),
               const SizedBox(height: SpacingTokens.space12),
-              Text(name.isEmpty ? 'Player' : name, style: theme.textTheme.titleLarge),
-              if (profile.position != null) ...[
+              Text(member.displayName.trim().isEmpty ? 'Player' : member.displayName.trim(), style: theme.textTheme.titleLarge),
+              if (member.position != null) ...[
                 const SizedBox(height: SpacingTokens.space4),
                 Text(
-                  profile.position!.label,
+                  PlayingPosition.fromName(member.position)?.label ?? member.position!,
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
@@ -111,14 +114,14 @@ class _PlayerDetailBody extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: SpacingTokens.space16),
           child: Align(
             alignment: Alignment.centerLeft,
-            child: profile.trainingStatus == null
+            child: trainingStatus == null
                 ? Text(
                     'Not set',
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
                   )
-                : VikzarStatusChip(label: profile.trainingStatus!.label),
+                : VikzarStatusChip(label: trainingStatus.label),
           ),
         ),
         if (showInjuryDetail) ...[
@@ -126,13 +129,15 @@ class _PlayerDetailBody extends StatelessWidget {
           const VikzarSectionHeader('Injury Detail'),
           VikzarListRow(
             title: 'Type',
-            subtitle: profile.injuryTypes.isEmpty
+            subtitle: member.injuryTypes.isEmpty
                 ? 'Not set'
-                : profile.injuryTypes.map((t) => t.label).join(', '),
+                : member.injuryTypes
+                    .map((value) => InjuryType.fromName(value)?.label ?? value)
+                    .join(', '),
           ),
           VikzarListRow(
             title: 'Expected recovery',
-            subtitle: profile.recoveryTimeframe?.label ?? 'Not set',
+            subtitle: RecoveryTimeframe.fromName(member.recoveryTimeframe)?.label ?? 'Not set',
           ),
         ],
         const VikzarSectionHeader('Latest Session'),

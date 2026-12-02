@@ -1,23 +1,18 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../shared/providers/current_uid_provider.dart';
+import '../../../live_monitoring/data/repositories/live_monitoring_repository_impl.dart';
+import '../../../live_monitoring/domain/models/live_squad_readout.dart';
+import '../../../team/presentation/controllers/team_roster_controller.dart';
 import '../../data/repositories/raz_repository_impl.dart';
+import '../../data/services/sarvam_voice_service.dart';
+import '../../domain/artifacts/raz_artifact.dart';
 import '../../domain/models/raz_message.dart';
 import '../../domain/models/raz_response.dart';
 import '../../domain/repositories/raz_repository.dart';
 import '../../domain/utils/raz_text_utils.dart';
 
 const _maxHistoryTurns = 6;
-
-/// **Enabled.** The previous freeze (`HttpsCallable.stream` against a
-/// non-streaming-aware backend locking the Flutter isolate — even past
-/// a client-side `Stream.timeout`) was a symptom of the *old* deployed
-/// `razAsk`, not of this code. The backend is now deployed as a real
-/// streaming-capable revision (`razask-00003-mad`, confirmed via
-/// `gcloud functions describe` and a direct read of its deployed
-/// source), so this flag now matches reality. See
-/// `RC1_RAZ_INTELLIGENCE_UPGRADE.md` §11/§11b for the full history —
-/// if this ever needs reverting, `_askOnce` remains fully intact below.
 const _useStreamingConversation = true;
 
 class RazConversationState {
@@ -41,58 +36,63 @@ class RazConversationState {
   }
 }
 
-/// Drives the RAZ conversation screen — the secondary, optional
-/// interface to RAZ's intelligence (the Daily Brief is primary). Every
-/// `ask` call goes through `RazRepository`, never a direct Gemini/LLM
-/// call from Flutter. Conversation state lives in memory for this
-/// provider's lifetime; `.family` over [RazAudience] so Player and
-/// Coach each get their own independent thread.
-///
-/// **RC2.1:** No longer `autoDispose` — conversation persists when the
-/// user navigates away and returns. A `clearConversation()` method
-/// provides the "New Conversation" action. A 50-message cap prevents
-/// unbounded memory growth.
+/// Drives the RAZ conversation screen / chat surface inside RAZ OS.
 class RazConversationController extends Notifier<RazConversationState> {
   RazConversationController(this.audience);
 
   final RazAudience audience;
 
-  // Rebuilds fresh (dropping any prior conversation) whenever the
-  // signed-in user changes — without this, `RazAudience` alone (2
-  // values) means Player A's conversation history, including real
-  // training/recovery details in `RazResponse` text, could otherwise be
-  // reused for Player B on a shared device after sign-out/sign-in, and
-  // would even be fed back to the server as "history" context for
-  // Player B's own questions.
   @override
   RazConversationState build() {
     ref.watch(currentUidProvider);
     return const RazConversationState();
   }
 
-  /// Clears the current conversation thread — the "New Conversation"
-  /// action. Does not affect the user's voice settings or wake-word
-  /// state.
+  /// Clears the current conversation thread.
   void clearConversation() {
     state = const RazConversationState();
   }
 
   static const _maxMessages = 50;
 
-  /// Returns the response so a caller (e.g. voice input, which needs to
-  /// speak the answer back) can react to this specific call directly,
-  /// rather than subscribing to state changes and risking a listener
-  /// leak across repeated asks.
-  ///
-  /// Streams under the hood: [state.messages] grows a live
-  /// [RazMessage.razStreaming] entry as text arrives (so the typed chat
-  /// thread renders progressively, not just once at the end), and
-  /// [onSentence] — when given — fires once per complete sentence as
-  /// soon as it's recognized in the arriving text, letting a voice
-  /// caller start speaking before the full answer has finished
-  /// generating. [mode] is presentation-only (see
-  /// `RazConversationMode`): it never changes the reasoning behind the
-  /// answer, only how much of it the backend chooses to say.
+  /// Records a structured tool execution result into the conversation thread.
+  void recordToolTurn({
+    required String userQuestion,
+    required String summary,
+    RazArtifact? artifact,
+    bool localOnly = false,
+  }) {
+    var messages = [
+      ...state.messages,
+      RazMessage.user(userQuestion, localOnly: localOnly),
+      RazMessage.raz(summary, artifact: artifact, localOnly: localOnly),
+    ];
+    if (messages.length > _maxMessages) {
+      messages = messages.sublist(messages.length - _maxMessages);
+    }
+    state = state.copyWith(messages: messages, isLoading: false);
+  }
+
+  /// Stacks with Gemini to generate an interactive visual drill or training card.
+  Future<void> requestVisualArtifact(String topic) async {
+    state = state.copyWith(isLoading: true, clearError: true);
+    try {
+      final service = ref.read(sarvamVoiceServiceProvider);
+      final artifact = await service.generateVisual(topic);
+      if (artifact != null) {
+        recordToolTurn(
+          userQuestion: topic,
+          summary: 'Generated tactical visual for "$topic".',
+          artifact: artifact,
+        );
+      } else {
+        await ask(topic);
+      }
+    } catch (e) {
+      await ask(topic);
+    }
+  }
+
   Future<RazResponse?> ask(
     String question, {
     RazConversationMode mode = RazConversationMode.text,
@@ -100,17 +100,47 @@ class RazConversationController extends Notifier<RazConversationState> {
   }) {
     final trimmed = question.trim();
     if (trimmed.isEmpty || state.isLoading) return Future.value();
+    if (audience == RazAudience.coach && isLiveSquadQuestion(trimmed)) {
+      return _askLiveSquad(trimmed, onSentence);
+    }
     return _useStreamingConversation
         ? _askStreaming(trimmed, mode: mode, onSentence: onSentence)
         : _askOnce(trimmed, mode: mode, onSentence: onSentence);
   }
 
-  /// The active path — a single, complete, already-proven-stable
-  /// request/response call. [onSentence], when given, is still called
-  /// once the full answer arrives, with the complete text — real,
-  /// honest behavior for a non-streaming call (not "fake streaming":
-  /// nothing here claims the text arrived incrementally when it didn't;
-  /// the voice caller simply speaks the one real answer it received).
+  Future<RazResponse> _askLiveSquad(
+    String question,
+    void Function(String sentence)? onSentence,
+  ) async {
+    final teamId = ref.read(coachTeamIdProvider);
+    final uid = ref.read(currentUidProvider);
+    state = state.copyWith(isLoading: true, clearError: true);
+    var text = 'There is no team selected.';
+    if (teamId != null) {
+      try {
+        final result = await ref
+            .read(liveMonitoringRepositoryProvider)
+            .watchTeamLiveMonitoring(teamId)
+            .first
+            .timeout(const Duration(seconds: 5));
+        text = result.fold(
+          onSuccess: (players) => liveSquadReadout(players, DateTime.now()),
+          onFailure: (_) => 'Live team data is unavailable.',
+        );
+      } catch (_) {
+        text = 'Live team data is unavailable.';
+      }
+    }
+    if (ref.mounted && ref.read(currentUidProvider) == uid &&
+        ref.read(coachTeamIdProvider) == teamId) {
+      recordToolTurn(userQuestion: question, summary: text, localOnly: true);
+      onSentence?.call(text);
+    } else if (ref.mounted && ref.read(currentUidProvider) == uid) {
+      state = state.copyWith(isLoading: false);
+    }
+    return RazResponse(text: text, confidence: RazConfidence.low);
+  }
+
   Future<RazResponse?> _askOnce(
     String trimmed, {
     required RazConversationMode mode,
@@ -129,7 +159,7 @@ class RazConversationController extends Notifier<RazConversationState> {
 
     return result.fold(
       onSuccess: (response) {
-        var messages = [...state.messages, RazMessage.raz(response)];
+        var messages = [...state.messages, RazMessage.fromResponse(response)];
         if (messages.length > _maxMessages) {
           messages = messages.sublist(messages.length - _maxMessages);
         }
@@ -152,11 +182,6 @@ class RazConversationController extends Notifier<RazConversationState> {
     );
   }
 
-  /// The streaming path — see [_useStreamingConversation]'s doc comment
-  /// for why this isn't active. Left fully implemented, not deleted:
-  /// the backend already supports it (`razAsk`'s `sendChunk` calls), and
-  /// re-enabling this is meant to be a one-line flip once a coordinated
-  /// deploy is verified safe, not a rewrite.
   Future<RazResponse?> _askStreaming(
     String trimmed, {
     required RazConversationMode mode,
@@ -194,15 +219,13 @@ class RazConversationController extends Notifier<RazConversationState> {
           result.fold(
             onSuccess: (response) {
               finalResponse = response;
-              _replaceStreamingMessage(RazMessage.raz(response));
+              _replaceStreamingMessage(RazMessage.fromResponse(response));
               if (onSentence != null && spokenRemainder.trim().isNotEmpty) {
                 onSentence(spokenRemainder.trim());
               }
             },
             onFailure: (_) {
               errorText = "Couldn't reach RAZ. Please try again.";
-              // Drop the failed streaming placeholder — never leave a
-              // half-answered bubble on screen after an error.
               state = state.copyWith(messages: state.messages.sublist(0, state.messages.length - 1));
             },
           );
@@ -213,22 +236,17 @@ class RazConversationController extends Notifier<RazConversationState> {
     return finalResponse;
   }
 
-  /// Replaces the trailing in-progress streaming message with [updated]
-  /// — always the last entry in [state.messages] while a stream is in
-  /// flight, per how [ask] appends it before the loop starts.
   void _replaceStreamingMessage(RazMessage updated) {
     final messages = [...state.messages];
     messages[messages.length - 1] = updated;
     state = state.copyWith(messages: messages);
   }
 
-  /// The last [_maxHistoryTurns] complete question/answer pairs, oldest
-  /// first — mirrors `render.ts`'s own history cap so a long-running
-  /// conversation doesn't grow the request unbounded.
   List<RazTurn> _recentHistory() {
     final turns = <RazTurn>[];
     String? pendingQuestion;
     for (final message in state.messages) {
+      if (message.localOnly) continue;
       if (message.sender == RazSender.user) {
         pendingQuestion = message.text;
       } else if (pendingQuestion != null) {
@@ -243,9 +261,6 @@ class RazConversationController extends Notifier<RazConversationState> {
   }
 }
 
-/// **RC2.1:** No longer `autoDispose` — conversation persists across
-/// navigation. The provider only rebuilds when `currentUidProvider`
-/// changes (sign-out/sign-in).
 final razConversationControllerProvider = NotifierProvider
     .family<RazConversationController, RazConversationState, RazAudience>(
       RazConversationController.new,

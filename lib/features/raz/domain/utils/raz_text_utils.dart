@@ -20,6 +20,28 @@ String stripSpeechFormatting(String text) {
       .trim();
 }
 
+final _wakePhrases = [
+  'hey raz', 'hey raj', 'hey raaz', 'hey ras', 'hey rad', 'a raz', 'hey res'
+];
+
+/// Strips "Hey Raz" (and common misrecognitions) from the beginning of the user's STT transcript.
+/// If the transcript is entirely just the wake phrase, returns an empty string.
+String stripWakePhrase(String text) {
+  var normalized = text.trim();
+  final lower = normalized.toLowerCase();
+  for (final phrase in _wakePhrases) {
+    if (lower.startsWith(phrase)) {
+      final substring = normalized.substring(phrase.length).trim();
+      // Only strip if followed by a space, punctuation, or nothing
+      if (substring.isEmpty || RegExp(r'^[\s.,!?]+').hasMatch(substring)) {
+        normalized = substring.replaceFirst(RegExp(r'^[\s.,!?]+'), '').trim();
+        break; // Stripped the longest/first matching phrase
+      }
+    }
+  }
+  return normalized;
+}
+
 final _sentenceBoundary = RegExp(r'(?<=[.!?])\s+');
 
 /// Splits into sentences for sequential, naturally-paced playback — a

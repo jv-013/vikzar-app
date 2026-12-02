@@ -1,71 +1,50 @@
 import 'dart:async';
 
+import '../../domain/audio/raz_audio_activity.dart';
+import '../../domain/models/raz_state.dart';
 import '../../domain/models/raz_voice_control_signal.dart';
 import '../../domain/models/raz_voice_state.dart';
 import '../../domain/repositories/raz_speech_recognizer.dart';
 import '../../domain/repositories/raz_speech_synthesizer.dart';
 import '../../domain/repositories/raz_voice_permissions.dart';
-import '../../domain/repositories/raz_wake_word_engine.dart';
+import '../../domain/utils/raz_text_utils.dart';
 
-/// The real orchestration brain behind Voice OS — a plain Dart class,
-/// deliberately **not** a Riverpod `Notifier` itself, so it stays
-/// testable with simple constructor injection and has no Riverpod
-/// dependency of its own. `RazVoiceController` is the thin `Notifier`
-/// shell that owns one of these and forwards state changes from into
-/// `ref`-watchable `RazVoiceState`.
+/// The central Conversation Core of RAZ.
 ///
-/// **RC2.1 — Audio Session Ownership:**
-/// Implements a strict single-owner protocol for the microphone:
-///   1. Before STT starts → pause wake-word engine.
-///   2. After STT ends + question submitted → enter thinking.
-///   3. Before TTS starts → ensure wake-word is paused.
-///   4. After TTS completes → resume wake-word engine (if armed).
-///
-/// No simultaneous microphone sessions. No duplicate callbacks.
-/// No repeated recognizer loops. No system beep loops.
+/// Owns the unified [RazState] machine, push-to-talk microphone arbitration,
+/// active listening, intent dispatching, tool execution, sentence streaming,
+/// and interruption/barge-in handling.
 class RazConversationManager {
   RazConversationManager({
     required this.recognizer,
     required this.synthesizer,
-    required this.wakeWordEngine,
     required this.permissions,
-    required this.askRaz,
+    required this.routeCommand,
     required this.onStateChanged,
-  }) {
-    _wakeWordSub = wakeWordEngine.onWakeWordDetected.listen((_) {
-      // Wake word detected → pause the engine, then start listening.
-      // The pause ensures no mic contention with speech_to_text.
-      unawaited(_handleWakeWordDetected());
-    });
-    _wakeWordErrorSub = wakeWordEngine.errors.listen((error) {
-      _emit((s) => s.copyWith(lastError: error, wakeWordArmed: false, wakeWordListening: false));
-    });
-  }
+    this.audioActivitySource,
+  });
 
   final RazSpeechRecognizer recognizer;
   final RazSpeechSynthesizer synthesizer;
-  final RazWakeWordEngine wakeWordEngine;
   final RazVoicePermissions permissions;
+  final RazAudioActivitySource? audioActivitySource;
 
-  /// The *only* path to an answer — always `RazConversationController
-  /// .ask()` in practice, injected here so this class never imports
-  /// Riverpod or knows a `RazAudience` exists.
+  /// Central command router: dispatches the command to Intent Router,
+  /// executing tools or LLM chat as appropriate.
   final Future<String?> Function(
-    String question, {
+    String command, {
     required void Function(String sentence) onSentence,
-  })
-  askRaz;
+    required void Function(RazState workingState) onProgress,
+  }) routeCommand;
 
   final void Function(RazVoiceState state) onStateChanged;
 
-  static const _thinkingLabel = "Checking your data…";
+  static const _thinkingLabel = "Thinking…";
 
-  StreamSubscription<void>? _wakeWordSub;
-  StreamSubscription<String>? _wakeWordErrorSub;
   StreamSubscription<String>? _partialSub;
   RazVoiceState _state = const RazVoiceState();
-  bool _askInFlight = false;
-  int _askGeneration = 0;
+  bool _turnInFlight = false;
+  int _turnGeneration = 0;
 
   RazVoiceState get state => _state;
 
@@ -74,19 +53,7 @@ class RazConversationManager {
     onStateChanged(_state);
   }
 
-  /// Handles wake-word detection: pause the engine, then start listening.
-  Future<void> _handleWakeWordDetected() async {
-    await wakeWordEngine.pause();
-    _emit((s) => s.copyWith(wakeWordListening: false));
-    await startListening();
-  }
-
-  /// Starts one push-to-talk (or wake-word-triggered) listen session.
-  /// Checks/requests microphone permission first — a real denied or
-  /// permanently-denied state is surfaced, never silently swallowed.
-  ///
-  /// **RC2.1:** Pauses wake-word engine before starting STT to prevent
-  /// microphone contention.
+  /// Starts active listening session (Push-to-Talk).
   Future<void> startListening() async {
     if (_state.isListening) return;
 
@@ -94,6 +61,7 @@ class RazConversationManager {
     if (status != RazPermissionStatus.granted) {
       _emit(
         (s) => s.copyWith(
+          razState: RazState.error,
           permissionStatus: status,
           lastError: switch (status) {
             RazPermissionStatus.permanentlyDenied =>
@@ -107,14 +75,9 @@ class RazConversationManager {
       return;
     }
 
-    // Pause wake-word engine before starting STT — single mic owner.
-    if (_state.wakeWordArmed) {
-      await wakeWordEngine.pause();
-      _emit((s) => s.copyWith(wakeWordListening: false));
-    }
-
     _emit(
       (s) => s.copyWith(
+        razState: RazState.listening,
         isListening: true,
         permissionStatus: status,
         captionText: '',
@@ -139,9 +102,8 @@ class RazConversationManager {
     _partialSub = null;
     _emit((s) => s.copyWith(isListening: false));
 
-    // Resume wake-word if armed and nothing else is happening
-    if (_state.wakeWordArmed && !_askInFlight && !_state.isSpeaking) {
-      await _resumeWakeWord();
+    if (!_turnInFlight && !_state.isSpeaking) {
+      _emit((s) => s.copyWith(razState: RazState.idle));
     }
   }
 
@@ -150,125 +112,133 @@ class RazConversationManager {
     _partialSub = null;
     _emit((s) => s.copyWith(isListening: false, captionText: text));
 
+    final strippedText = stripWakePhrase(text);
+    if (strippedText.isEmpty) {
+      _emit((s) => s.copyWith(razState: RazState.idle));
+      return;
+    }
+
     final signal = classifyVoiceTranscript(
-      text,
+      strippedText,
       isSpeaking: _state.isSpeaking,
-      askInFlight: _askInFlight,
+      askInFlight: _turnInFlight,
     );
 
     switch (signal) {
       case RazVoiceControlSignal.stopSpeaking:
         await stopSpeaking();
       case RazVoiceControlSignal.cancelPending:
-        _askGeneration++;
-        _askInFlight = false;
-        _emit((s) => s.copyWith(isThinking: false));
-        await _ask(text);
+        _turnGeneration++;
+        _turnInFlight = false;
+        _emit((s) => s.copyWith(razState: RazState.interrupted, isThinking: false, isWorking: false));
+        await Future<void>.delayed(const Duration(milliseconds: 250));
+        await _dispatchTurn(strippedText);
       case RazVoiceControlSignal.ignore:
-        // Nothing to do — resume wake word if armed
-        if (_state.wakeWordArmed) await _resumeWakeWord();
+        _emit((s) => s.copyWith(razState: RazState.idle));
       case RazVoiceControlSignal.forward:
-        await _ask(text);
+        await _dispatchTurn(strippedText);
     }
   }
 
-  /// Speaks the answer sentence-by-sentence as it streams in.
-  ///
-  /// **RC2.1:** Wake-word engine stays paused during TTS to prevent
-  /// the microphone from picking up RAZ's own voice.
-  Future<void> _ask(String question) async {
-    final generation = ++_askGeneration;
-    _askInFlight = true;
-    _emit((s) => s.copyWith(isThinking: true, thinkingLabel: _thinkingLabel));
+  Future<void> _dispatchTurn(String command) async {
+    final generation = ++_turnGeneration;
+    _turnInFlight = true;
+    _emit(
+      (s) => s.copyWith(
+        razState: RazState.thinking,
+        isThinking: true,
+        thinkingLabel: _thinkingLabel,
+      ),
+    );
 
     var speechChain = Future<void>.value();
     var startedSpeaking = false;
 
-    await askRaz(
-      question,
+    await routeCommand(
+      command,
+      onProgress: (workingState) {
+        if (generation != _turnGeneration) return;
+        _emit(
+          (s) => s.copyWith(
+            razState: workingState,
+            isThinking: workingState == RazState.thinking,
+            isWorking: workingState == RazState.working,
+            thinkingLabel: workingState == RazState.working ? "Working on it…" : _thinkingLabel,
+          ),
+        );
+      },
       onSentence: (sentence) {
-        if (generation != _askGeneration) return;
+        if (generation != _turnGeneration) return;
         if (!startedSpeaking) {
           startedSpeaking = true;
           speechChain = synthesizer.stop().then((_) {
-            if (generation != _askGeneration) return Future<void>.value();
-            _emit((s) => s.copyWith(isThinking: false, thinkingLabel: '', isSpeaking: true));
+            if (generation != _turnGeneration) return Future<void>.value();
+            _emit(
+              (s) => s.copyWith(
+                razState: RazState.speaking,
+                isThinking: false,
+                isWorking: false,
+                thinkingLabel: '',
+                isSpeaking: true,
+              ),
+            );
+            audioActivitySource?.startSpeakingActivity();
             return synthesizer.speakSentence(sentence);
           });
         } else {
           speechChain = speechChain.then((_) {
-            if (generation != _askGeneration) return Future<void>.value();
+            if (generation != _turnGeneration) return Future<void>.value();
             return synthesizer.speakSentence(sentence);
           });
         }
       },
     );
 
-    if (generation != _askGeneration) return;
-    _askInFlight = false;
+    if (generation != _turnGeneration) return;
+    _turnInFlight = false;
     await speechChain;
-    if (generation == _askGeneration) {
-      _emit((s) => s.copyWith(isThinking: false, thinkingLabel: '', isSpeaking: false));
-      // TTS complete — resume wake word if armed
-      if (_state.wakeWordArmed) await _resumeWakeWord();
+    audioActivitySource?.stopSpeakingActivity();
+
+    if (generation == _turnGeneration) {
+      _emit(
+        (s) => s.copyWith(
+          isThinking: false,
+          isWorking: false,
+          thinkingLabel: '',
+          isSpeaking: false,
+          razState: RazState.idle,
+        ),
+      );
     }
   }
 
   Future<void> speak(String text) async {
     if (text.trim().isEmpty) return;
-    // Pause wake word during TTS
-    if (_state.wakeWordArmed) {
-      await wakeWordEngine.pause();
-      _emit((s) => s.copyWith(wakeWordListening: false));
-    }
-    _emit((s) => s.copyWith(isSpeaking: true));
+    _emit((s) => s.copyWith(razState: RazState.speaking, isSpeaking: true));
+    audioActivitySource?.startSpeakingActivity();
     await synthesizer.speak(text);
-    _emit((s) => s.copyWith(isSpeaking: false));
-    // Resume wake word after TTS
-    if (_state.wakeWordArmed) await _resumeWakeWord();
+    audioActivitySource?.stopSpeakingActivity();
+    _emit((s) => s.copyWith(isSpeaking: false, razState: RazState.idle));
   }
 
   Future<void> stopSpeaking() async {
+    audioActivitySource?.stopSpeakingActivity();
     await synthesizer.stop();
-    _emit((s) => s.copyWith(isSpeaking: false));
-    // Resume wake word after stopping TTS
-    if (_state.wakeWordArmed) await _resumeWakeWord();
+    _emit((s) => s.copyWith(razState: RazState.interrupted, isSpeaking: false));
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    _emit((s) => s.copyWith(razState: RazState.idle));
   }
 
   Future<void> replay(String text) => speak(text);
 
-  Future<void> armWakeWord() async {
-    if (_state.wakeWordArmed) return;
-    _emit((s) => s.copyWith(wakeWordArmed: true));
-    await wakeWordEngine.arm();
-    // Only mark as listening if arm succeeded (engine might report error)
-    if (wakeWordEngine.isArmed) {
-      _emit((s) => s.copyWith(wakeWordListening: wakeWordEngine.isListening));
-    } else {
-      _emit((s) => s.copyWith(wakeWordArmed: false));
-    }
-  }
-
-  Future<void> disarmWakeWord() async {
-    _emit((s) => s.copyWith(wakeWordArmed: false, wakeWordListening: false));
-    await wakeWordEngine.disarm();
-  }
-
-  /// Resumes wake-word detection — only called when nothing else is
-  /// using the microphone.
-  Future<void> _resumeWakeWord() async {
-    if (!_state.wakeWordArmed || _state.isListening || _state.isSpeaking) return;
-    await wakeWordEngine.resume();
-    _emit((s) => s.copyWith(wakeWordListening: wakeWordEngine.isListening));
-  }
+  /// No-op stubs for backward-compatibility
+  Future<void> armWakeWord() async {}
+  Future<void> disarmWakeWord() async {}
 
   void dispose() {
-    _wakeWordSub?.cancel();
-    _wakeWordErrorSub?.cancel();
     _partialSub?.cancel();
+    audioActivitySource?.dispose();
     if (_state.isListening) unawaited(recognizer.stop());
     if (_state.isSpeaking) unawaited(synthesizer.stop());
-    if (_state.wakeWordArmed) unawaited(wakeWordEngine.disarm());
-    unawaited(wakeWordEngine.dispose());
   }
 }

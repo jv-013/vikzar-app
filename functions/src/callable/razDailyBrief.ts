@@ -10,6 +10,7 @@ import { buildDailyBriefMessages, parseDailyBriefSections } from "../lib/intelli
 import { FootballReasoning, RazHighlight, RazResponse } from "../lib/intelligence/types";
 import { requireSignedIn } from "../lib/ingestionAuth";
 import { enforceRateLimit } from "../lib/rateLimit";
+import { FI_API_KEY, FI_SECRET_KEY, withFutureAgiSpan } from "../lib/observability/futureAgiObservability";
 
 function highlightsFor(reasoning: FootballReasoning): RazHighlight[] {
   const highlights: RazHighlight[] = [];
@@ -49,9 +50,12 @@ function highlightsFor(reasoning: FootballReasoning): RazHighlight[] {
  * persisted recovery-trend value exists in this schema yet. See
  * `RecoveryInsight`'s doc comment in `types.ts`.
  */
-export const razDailyBrief = onCall({ secrets: [GEMINI_API_KEY] }, async (request) => {
+export const razDailyBrief = onCall({ enforceAppCheck: true, secrets: [GEMINI_API_KEY, FI_API_KEY, FI_SECRET_KEY] }, async (request) => {
   const uid = requireSignedIn(request);
   const payload = parseRazDailyBriefPayload(request.data);
+  // Rate-limit before checking the cache so a caller cannot bypass the
+  // abuse budget by repeatedly requesting the same cached brief.
+  await enforceRateLimit(uid, "razDailyBrief", { maxCalls: 10, windowSeconds: 60 });
 
   const context =
     payload.audience === "player" ? await buildPlayerContext(uid) : await buildCoachContext(uid);
@@ -61,11 +65,13 @@ export const razDailyBrief = onCall({ secrets: [GEMINI_API_KEY] }, async (reques
   logger.info("raz_daily_brief_cache", { audience: payload.audience, hit: cached != null });
   if (cached) return cached;
 
-  await enforceRateLimit(uid, "razDailyBrief", { maxCalls: 10, windowSeconds: 60 });
-
   const reasoning = deriveFootballReasoning(context, payload.audience);
   const messages = buildDailyBriefMessages(reasoning);
-  const rawText = await routeToProvider("gemini").generateText(messages);
+  const rawText = await withFutureAgiSpan(
+    "raz.daily_brief.generate",
+    { "vikzar.audience": payload.audience, "vikzar.provider": "gemini" },
+    () => routeToProvider("gemini").generateText(messages)
+  );
   const sections = parseDailyBriefSections(rawText, payload.audience);
 
   const response: RazResponse = {

@@ -27,11 +27,11 @@ class RazVoiceSettingsController extends Notifier<RazVoiceSettings> {
 
   void setSpeechVolume(double value) => _update((s) => s.copyWith(speechVolume: value));
 
-  void setVoiceName(String? value) {
+  void setPresetName(String? value) {
     if (value == null) {
-      _update((s) => s.copyWith(clearVoiceName: true));
+      _update((s) => s.copyWith(clearPresetName: true));
     } else {
-      _update((s) => s.copyWith(voiceName: value));
+      _update((s) => s.copyWith(presetName: value));
     }
   }
 }

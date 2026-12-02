@@ -38,7 +38,7 @@ class LiveMonitoringRepositoryImpl implements LiveMonitoringRepository {
     final updatedAt = data['updatedAt'];
     return {
       ...data,
-      'lastTickAt': lastTickAt is Timestamp ? lastTickAt.toDate() : DateTime.now(),
+      'lastTickAt': lastTickAt is Timestamp ? lastTickAt.toDate() : null,
       if (updatedAt is Timestamp) 'updatedAt': updatedAt.toDate(),
     };
   }

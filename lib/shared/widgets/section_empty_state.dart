@@ -29,33 +29,39 @@ class SectionEmptyState extends StatelessWidget {
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: SpacingTokens.space32),
-      child: Column(
-        children: [
-          Icon(icon, size: 32, color: theme.colorScheme.onSurfaceVariant),
-          const SizedBox(height: SpacingTokens.space16),
-          Text(
-            headline,
-            style: theme.textTheme.titleMedium,
-            textAlign: TextAlign.center,
-          ),
-          if (body != null) ...[
-            const SizedBox(height: SpacingTokens.space4),
-            Text(
-              body!,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
+      child: Center(
+        child: SizedBox(
+          width: double.infinity,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 32, color: theme.colorScheme.onSurfaceVariant),
+              const SizedBox(height: SpacingTokens.space16),
+              Text(
+                headline,
+                style: theme.textTheme.titleMedium,
+                textAlign: TextAlign.center,
               ),
-              textAlign: TextAlign.center,
-            ),
-          ],
-          if (actionLabel != null && onAction != null) ...[
-            const SizedBox(height: SpacingTokens.space12),
-            TextButton(
-              onPressed: onAction,
-              child: Text(actionLabel!),
-            ),
-          ],
-        ],
+              if (body != null) ...[
+                const SizedBox(height: SpacingTokens.space4),
+                Text(
+                  body!,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+              ],
+              if (actionLabel != null && onAction != null) ...[
+                const SizedBox(height: SpacingTokens.space12),
+                TextButton(
+                  onPressed: onAction,
+                  child: Text(actionLabel!),
+                ),
+              ],
+            ],
+          ),
+        ),
       ),
     );
   }

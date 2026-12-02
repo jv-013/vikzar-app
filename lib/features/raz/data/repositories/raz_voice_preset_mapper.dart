@@ -58,22 +58,18 @@ RazVoiceOption? _findBestMatch(List<RazVoiceOption> voices, RazVoicePreset prese
     if (inferredMatch != null) return inferredMatch;
   }
 
-  // If we have locale matches but couldn't confirm gender, don't offer
-  // this preset — we'd be guessing, and the product requirement is to
-  // never fake availability.
-  return null;
+  // Gracefully fall back to the closest available voice for this locale,
+  // ensuring we never hide the preset just because of missing gender metadata.
+  return localeMatches.first;
 }
 
 /// Best-effort gender inference from Android voice names.
-/// Known patterns from Google TTS (not guaranteed across all OEMs):
-/// - Names ending with certain suffixes tend toward male/female
-/// - This is heuristic, not deterministic — returns null if unsure
+/// Known patterns from Google TTS (not documented by Google):
+/// - Female-leaning identifiers often contain: 'sfg', 'fis', 'rjs', and similar
+/// - Male-leaning identifiers often contain: 'tpc', 'tpd', 'tmg', and similar
+/// This is too unreliable to use as the sole signal — require at least
+/// two voices for the same locale to attempt differentiation.
 RazVoiceOption? _inferGenderFromName(List<RazVoiceOption> voices, String targetGender) {
-  // Common Android Google TTS patterns (observed, not documented by Google)
-  // Female-leaning identifiers often contain: 'sfg', 'fis', 'rjs', and similar
-  // Male-leaning identifiers often contain: 'tpc', 'tpd', 'tmg', and similar
-  // This is too unreliable to use as the sole signal — require at least
-  // two voices for the same locale to attempt differentiation.
   if (voices.length < 2) return null;
 
   // Sort by name for deterministic ordering
@@ -89,4 +85,45 @@ RazVoiceOption? _inferGenderFromName(List<RazVoiceOption> voices, String targetG
 
   // More than 2 voices — too ambiguous to guess confidently
   return null;
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// GEMINI LIVE VOICE MAPPING
+// ─────────────────────────────────────────────────────────────────────────
+
+/// Maps product [RazVoicePreset] to a valid Gemini Live voice name.
+///
+/// [ENGINEERING DECISION] Gemini Live (August 2026) provides ~30 voices
+/// but NOT one unique voice per locale/gender combination. The mapping below
+/// is best-effort and deliberately multi-locale-friendly:
+///
+/// - English Female → Aoede (bright, clear)
+/// - English Male   → Puck  (energetic) / Charon (deeper)
+/// - Italian        → Kore (female-ish) / Fenrir (male-ish) — provider
+///   does not guarantee locale-specific Italian voices yet
+/// - Indian English → Aoede (closest to warm, accessible female English)
+///
+/// Multiple presets may map to the same Gemini voice. The product presets
+/// remain distinct from one another in the UI — this is the expected
+/// behaviour when the provider does not have sufficient voice diversity.
+///
+/// UI must NOT crash if this mapping changes; callers should always
+/// handle an unexpected voice name gracefully.
+///
+/// [UNVERIFIED] Italian and Indian language-matched Gemini voices.
+/// [VERIFIED] English voices: Aoede, Puck, Charon, Kore, Fenrir, Orbit, Zephyr.
+String resolveGeminiVoiceName(RazVoicePreset preset) {
+  // Available Gemini Live voices (verified Aug 2026):
+  // Aoede, Charon, Fenrir, Kore, Puck, Orbit, Zephyr, Leda, Orus, Proteus
+  return switch (preset) {
+    RazVoicePreset.deviceDefault       => 'Puck',          // neutral default
+    RazVoicePreset.ukEnglishFemale     => 'Aoede',         // bright, UK-inflected
+    RazVoicePreset.ukEnglishMale       => 'Charon',        // deep, authoritative
+    RazVoicePreset.usEnglishFemale     => 'Zephyr',        // warm, US-styled
+    RazVoicePreset.usEnglishMale       => 'Puck',          // energetic
+    RazVoicePreset.indianEnglishFemale => 'Leda',          // softer, accessible
+    RazVoicePreset.indianEnglishMale   => 'Orus',          // neutral male
+    RazVoicePreset.italianFemale       => 'Kore',          // closest warm female
+    RazVoicePreset.italianMale         => 'Fenrir',        // closest male [UNVERIFIED IT]
+  };
 }

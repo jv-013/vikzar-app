@@ -14,6 +14,8 @@ import 'package:vikzar/services/local_storage/shared_preferences_provider.dart';
 class _FakeAuthRepository implements AuthRepository {
   bool sendSignInLinkCalled = false;
   String? lastEmailSent;
+  bool signInWithEmailLinkCalled = false;
+  String? lastLinkCompleted;
 
   @override
   Stream<AuthState> get authStateChanges => const Stream.empty();
@@ -32,14 +34,17 @@ class _FakeAuthRepository implements AuthRepository {
   }
 
   @override
-  bool isSignInWithEmailLink(String link) => false;
+  bool isSignInWithEmailLink(String link) => link.contains('apiKey');
 
   @override
   Future<Result<void>> signInWithEmailLink({
     required String email,
     required String emailLink,
-  }) async =>
-      const Result.success(null);
+  }) async {
+    signInWithEmailLinkCalled = true;
+    lastLinkCompleted = emailLink;
+    return const Result.success(null);
+  }
 
   @override
   Future<Result<void>> signOut() async => const Result.success(null);
@@ -112,6 +117,35 @@ void main() {
         expect(fakeRepo.lastEmailSent, 'jai@vikzar.app');
         // Phase 17 "check your email" confirmation — trailing period is intentional.
         expect(find.text('Check your email.'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'pasting an email link completes sign-in with signInWithEmailLink',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        final prefs = await SharedPreferences.getInstance();
+        final fakeRepo = _FakeAuthRepository();
+        await _pump(tester, fakeRepo, prefs);
+
+        // Submit email to reach confirmation screen
+        await tester.enterText(find.byType(TextField).first, 'jai@vikzar.app');
+        await tester.tap(find.text('Email me a link'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Check your email.'), findsOneWidget);
+        expect(find.text('Complete sign-in'), findsOneWidget);
+
+        // Enter pasted link
+        await tester.enterText(
+          find.byType(TextField).first,
+          'https://vikzar-prod.firebaseapp.com/__/auth/action?apiKey=test&mode=signIn&oobCode=123',
+        );
+        await tester.tap(find.text('Complete sign-in'));
+        await tester.pumpAndSettle();
+
+        expect(fakeRepo.signInWithEmailLinkCalled, isTrue);
+        expect(fakeRepo.lastLinkCompleted, contains('oobCode=123'));
       },
     );
   });

@@ -104,20 +104,35 @@ export interface StartSessionPayload {
   type: SessionType;
   deviceIds: string[];
   startedAt: Date;
+  captureId?: string;
 }
 
 export function parseStartSessionPayload(data: unknown): StartSessionPayload {
   requireExactShape(data, [
-    "sessionId", "playerId", "teamId", "orgId", "type", "deviceIds", "startedAt",
+    "sessionId", "playerId", "teamId", "orgId", "type", "deviceIds", "startedAt", "captureId",
   ]);
+  const captureId = optionalBoundedString(data, "captureId", 128);
+  const teamId = optionalString(data, "teamId");
+  const sessionId = requireString(data, "sessionId");
+  const playerId = requireString(data, "playerId");
+  const deviceIds = requireStringArray(data, "deviceIds");
+  if (captureId != null) {
+    if ([captureId, teamId, sessionId, playerId, ...deviceIds].some(
+      (id) => id == null || !/^[A-Za-z0-9_-]{1,128}$/.test(id)
+    )) fail("Measured capture requires valid capture, team, session, player and device identifiers.");
+    if (!deviceIds.length || deviceIds.length > 4 || new Set(deviceIds).size !== deviceIds.length) {
+      fail("Measured capture requires 1–4 unique wearables per athlete.");
+    }
+  }
   return {
-    sessionId: requireString(data, "sessionId"),
-    playerId: requireString(data, "playerId"),
-    teamId: optionalString(data, "teamId"),
+    sessionId,
+    playerId,
+    teamId,
     orgId: optionalString(data, "orgId"),
     type: requireEnum(data, "type", SESSION_TYPES),
-    deviceIds: requireStringArray(data, "deviceIds"),
+    deviceIds,
     startedAt: requireIsoTimestamp(data, "startedAt"),
+    ...(captureId == null ? {} : { captureId }),
   };
 }
 
@@ -149,6 +164,10 @@ export interface LiveTickMetrics {
   muscleBalanceStatus?: string;
 }
 
+export interface MeasuredLiveTickMetrics {
+  peakAccelerationG: number;
+}
+
 export interface IngestLiveTickPayload {
   sessionId: string;
   playerId: string;
@@ -156,7 +175,7 @@ export interface IngestLiveTickPayload {
   sequenceNumber: number;
   tickTimestamp: Date;
   connectionStatus: ConnectionStatus;
-  metrics: LiveTickMetrics;
+  metrics: LiveTickMetrics | MeasuredLiveTickMetrics;
   deviceBattery?: Record<string, number>;
   // Additive (Phase 11 Section 3/4) — mirrors deviceBattery's shape
   // exactly. Optional because no current transport reports RSSI; the
@@ -168,8 +187,12 @@ export interface IngestLiveTickPayload {
   capturePhase?: SessionCapturePhase;
 }
 
-function parseLiveTickMetrics(data: unknown): LiveTickMetrics {
+function parseLiveTickMetrics(data: unknown): LiveTickMetrics | MeasuredLiveTickMetrics {
   const metrics = requireObject(data, "metrics");
+  if ("peakAccelerationG" in metrics) {
+    requireExactShape(metrics, ["peakAccelerationG"]);
+    return { peakAccelerationG: requireNumberInRange(metrics, "peakAccelerationG", 0, 28) };
+  }
   requireExactShape(metrics, [
     "currentLoad", "cumulativeImpacts", "riskScore", "riskLevel", "emgActivation",
     "confidence", "fatigueScore", "fatigueLevel", "workloadRatio", "workloadStatus",
@@ -221,11 +244,13 @@ export function parseIngestLiveTickPayload(data: unknown): IngestLiveTickPayload
     "connectionStatus", "metrics", "deviceBattery", "deviceRssi", "capturePhase",
   ]);
   const record = data as Record<string, unknown>;
+  const sequenceNumber = requireNumberInRange(record, "sequenceNumber", 0, Number.MAX_SAFE_INTEGER);
+  if (!Number.isSafeInteger(sequenceNumber)) fail("sequenceNumber must be an integer.");
   return {
     sessionId: requireString(record, "sessionId"),
     playerId: requireString(record, "playerId"),
     teamId: optionalString(record, "teamId"),
-    sequenceNumber: requireNumberInRange(record, "sequenceNumber", 0, Infinity),
+    sequenceNumber,
     tickTimestamp: requireIsoTimestamp(record, "tickTimestamp"),
     connectionStatus: requireEnum(record, "connectionStatus", CONNECTION_STATUSES),
     metrics: parseLiveTickMetrics(record),
@@ -255,18 +280,33 @@ export interface SummaryMetrics {
   riskFactors: string[];
 }
 
+export interface MeasuredSummaryMetrics {
+  sampledSeconds: number;
+  peakAccelerationG?: number;
+}
+
 export interface CompleteSessionPayload {
   sessionId: string;
   endedAt: Date;
   durationSeconds: number;
   status: SessionStatus;
-  summaryMetrics: SummaryMetrics;
+  summaryMetrics: SummaryMetrics | MeasuredSummaryMetrics;
   dataCompleteness: number;
   pipelineVersion: string;
   rawDataStoragePath?: string;
 }
 
-function parseSummaryMetrics(data: unknown): SummaryMetrics {
+function parseSummaryMetrics(data: Record<string, unknown>): SummaryMetrics | MeasuredSummaryMetrics {
+  if ("sampledSeconds" in data) {
+    requireExactShape(data, ["sampledSeconds", "peakAccelerationG"]);
+    const sampledSeconds = requireNumberInRange(data, "sampledSeconds", 0, Number.MAX_SAFE_INTEGER);
+    const peakAccelerationG = optionalNumberInRange(data, "peakAccelerationG", 0, 28);
+    if (!Number.isSafeInteger(sampledSeconds)) fail("sampledSeconds must be an integer.");
+    if ((sampledSeconds > 0) !== (peakAccelerationG != null)) {
+      fail("Measured summaries include a peak only when samples are present.");
+    }
+    return { sampledSeconds, ...(peakAccelerationG == null ? {} : { peakAccelerationG }) };
+  }
   requireExactShape(data, [
     "totalImpacts", "peakImpactForce", "averageLoad", "cumulativeLoadIndex",
     "muscleFatigueIndex", "overallRiskScore", "riskLevel", "riskFactors",
@@ -298,12 +338,17 @@ export function parseCompleteSessionPayload(data: unknown): CompleteSessionPaylo
     "sessionId", "endedAt", "durationSeconds", "status", "summaryMetrics",
     "dataCompleteness", "pipelineVersion", "rawDataStoragePath",
   ]);
+  const durationSeconds = requireNumberInRange(data, "durationSeconds", 0, Infinity);
+  const summaryMetrics = parseSummaryMetrics(requireObject(data, "summaryMetrics"));
+  if ("sampledSeconds" in summaryMetrics && summaryMetrics.sampledSeconds > Math.ceil(durationSeconds)) {
+    fail("sampledSeconds cannot exceed the session duration.");
+  }
   return {
     sessionId: requireString(data, "sessionId"),
     endedAt: requireIsoTimestamp(data, "endedAt"),
-    durationSeconds: requireNumberInRange(data, "durationSeconds", 0, Infinity),
+    durationSeconds,
     status: requireEnum(data, "status", SESSION_STATUSES),
-    summaryMetrics: parseSummaryMetrics(requireObject(data, "summaryMetrics")),
+    summaryMetrics,
     // §9: documented 0.0-1.0 fraction of expected ticks received.
     dataCompleteness: requireNumberInRange(data, "dataCompleteness", 0, 1),
     pipelineVersion: requireBoundedString(data, "pipelineVersion", MAX_SHORT_TEXT_LENGTH),
@@ -503,10 +548,11 @@ export function parseCreateTeamPayload(data: unknown): CreateTeamPayload {
 export interface CreateTeamInvitePayload {
   teamId: string;
   regenerate?: boolean;
+  role?: "player" | "coach";
 }
 
 export function parseCreateTeamInvitePayload(data: unknown): CreateTeamInvitePayload {
-  requireExactShape(data, ["teamId", "regenerate"]);
+  requireExactShape(data, ["teamId", "regenerate", "role"]);
   const record = data as Record<string, unknown>;
   const regenerate = record["regenerate"];
   if (regenerate != null && typeof regenerate !== "boolean") {
@@ -515,6 +561,10 @@ export function parseCreateTeamInvitePayload(data: unknown): CreateTeamInvitePay
   return {
     teamId: requireString(data, "teamId"),
     regenerate: regenerate as boolean | undefined,
+    role:
+      record["role"] == null || record["role"] === "player" || record["role"] === "coach"
+        ? (record["role"] as "player" | "coach" | undefined)
+        : fail('"role" must be either "player" or "coach".'),
   };
 }
 
@@ -530,13 +580,13 @@ export function parseJoinTeamWithInvitePayload(data: unknown): JoinTeamWithInvit
 }
 
 export interface JoinTeamAsCoachPayload {
-  teamId: string;
+  inviteCode: string;
 }
 
 export function parseJoinTeamAsCoachPayload(data: unknown): JoinTeamAsCoachPayload {
-  requireExactShape(data, ["teamId"]);
+  requireExactShape(data, ["inviteCode"]);
   return {
-    teamId: requireString(data, "teamId"),
+    inviteCode: requireBoundedString(data, "inviteCode", MAX_SHORT_TEXT_LENGTH),
   };
 }
 

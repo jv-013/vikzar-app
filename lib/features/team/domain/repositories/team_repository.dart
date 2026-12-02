@@ -23,11 +23,8 @@ abstract interface class TeamRepository {
   /// `teamInvites` directly).
   Future<Result<Team?>> getTeam(String teamId);
 
-  /// Calls `joinTeamAsCoach` — adds the caller to an existing team's
-  /// `coachIds`. `teamId` here is the same value Coach onboarding has
-  /// always called an "invite code" (BACKEND_SPECIFICATION.md §1.2 never
-  /// defined a separate coach-invite-code system) — this only moves the
-  /// write server-side, the UX is unchanged.
+  /// Calls `joinTeamAsCoach` — redeems a trusted coach invite code and adds
+  /// the caller to that team's `coachIds`. A team ID alone is not accepted.
   Future<Result<void>> joinTeamAsCoach({required String teamId});
 
   /// Calls `createTeamInvite` — returns the team's current active player
@@ -36,6 +33,7 @@ abstract interface class TeamRepository {
   Future<Result<String>> createTeamInvite({
     required String teamId,
     bool regenerate = false,
+    String role = 'player',
   });
 
   /// Calls `joinTeamWithInvite` — redeems a player invite code, adding

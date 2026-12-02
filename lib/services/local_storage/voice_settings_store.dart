@@ -32,7 +32,7 @@ class VoiceSettingsStore {
       wakeWordEnabled: _prefs.getBool(_wakeWordEnabledKey) ?? defaults.wakeWordEnabled,
       speechRate: _prefs.getDouble(_speechRateKey) ?? defaults.speechRate,
       speechVolume: _prefs.getDouble(_speechVolumeKey) ?? defaults.speechVolume,
-      voiceName: _prefs.getString(_voiceNameKey),
+      presetName: _prefs.getString(_voiceNameKey),
     );
   }
 
@@ -41,8 +41,8 @@ class VoiceSettingsStore {
       _prefs.setBool(_wakeWordEnabledKey, settings.wakeWordEnabled),
       _prefs.setDouble(_speechRateKey, settings.speechRate),
       _prefs.setDouble(_speechVolumeKey, settings.speechVolume),
-      if (settings.voiceName != null)
-        _prefs.setString(_voiceNameKey, settings.voiceName!)
+      if (settings.presetName != null)
+        _prefs.setString(_voiceNameKey, settings.presetName!)
       else
         _prefs.remove(_voiceNameKey),
     ]);

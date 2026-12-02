@@ -15,7 +15,6 @@
 /// where sherpa-onnx is unavailable (web).
 library;
 
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/models/raz_voice_option.dart';
@@ -23,12 +22,10 @@ import '../../domain/models/raz_voice_preset.dart';
 import '../../domain/repositories/raz_speech_recognizer.dart';
 import '../../domain/repositories/raz_speech_synthesizer.dart';
 import '../../domain/repositories/raz_voice_permissions.dart';
-import '../../domain/repositories/raz_wake_word_engine.dart';
-import '../repositories/continuous_listening_wake_word_engine.dart';
 import '../repositories/flutter_tts_synthesizer.dart';
 import '../repositories/permission_handler_voice_permissions.dart';
-import '../repositories/sherpa_wake_word_engine.dart';
 import '../repositories/raz_voice_preset_mapper.dart';
+import '../repositories/sarvam_tts_synthesizer.dart';
 import '../repositories/speech_to_text_recognizer.dart';
 
 enum SpeechRecognizerProviderId { platform }
@@ -42,49 +39,26 @@ RazSpeechRecognizer routeToSpeechRecognizer([
   }
 }
 
-enum SpeechSynthesizerProviderId { platform }
+enum SpeechSynthesizerProviderId { platform, sarvam }
 
 RazSpeechSynthesizer routeToSpeechSynthesizer([
-  SpeechSynthesizerProviderId preferred = SpeechSynthesizerProviderId.platform,
+  SpeechSynthesizerProviderId preferred = SpeechSynthesizerProviderId.sarvam,
 ]) {
   switch (preferred) {
+    case SpeechSynthesizerProviderId.sarvam:
+      return SarvamTtsSynthesizer();
     case SpeechSynthesizerProviderId.platform:
       return FlutterTtsSynthesizer();
   }
-}
-
-enum WakeWordProviderId { platform, sherpa }
-
-RazWakeWordEngine routeToWakeWordEngine([
-  WakeWordProviderId preferred = WakeWordProviderId.sherpa,
-  RazSpeechRecognizer? recognizer,
-]) {
-  switch (preferred) {
-    case WakeWordProviderId.sherpa:
-      return SherpaWakeWordEngine();
-    case WakeWordProviderId.platform:
-      return ContinuousListeningWakeWordEngine(recognizer ?? routeToSpeechRecognizer());
-  }
-}
-
-/// Selects the appropriate wake-word engine for the current platform.
-/// sherpa-onnx is used on Android/iOS/macOS/Windows.
-WakeWordProviderId _bestWakeWordProvider() {
-  if (kIsWeb) return WakeWordProviderId.platform;
-  return WakeWordProviderId.sherpa;
 }
 
 final razSpeechRecognizerProvider = Provider<RazSpeechRecognizer>((ref) => routeToSpeechRecognizer());
 
 final razSpeechSynthesizerProvider = Provider<RazSpeechSynthesizer>((ref) => routeToSpeechSynthesizer());
 
-final razWakeWordEngineProvider = Provider<RazWakeWordEngine>((ref) {
-  final preferred = _bestWakeWordProvider();
-  return routeToWakeWordEngine(
-    preferred,
-    preferred == WakeWordProviderId.platform ? ref.watch(razSpeechRecognizerProvider) : null,
-  );
-});
+final razLocalSpeechSynthesizerProvider = Provider<RazSpeechSynthesizer>(
+  (ref) => routeToSpeechSynthesizer(SpeechSynthesizerProviderId.platform),
+);
 
 final razVoicePermissionsProvider = Provider<RazVoicePermissions>((ref) {
   return PermissionHandlerVoicePermissions();

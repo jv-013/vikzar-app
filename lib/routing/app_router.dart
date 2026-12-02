@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -51,9 +52,12 @@ import 'shells/app_shell_scaffold.dart';
 /// body itself does not `ref.watch` anything reactive, so it computes
 /// exactly once and the router instance stays stable for the app's
 /// lifetime, per go_router's own requirement not to recreate the router on
-/// every rebuild.
+final rootNavigatorKey = GlobalKey<NavigatorState>();
+
+/// The single [GoRouter] instance, per FLUTTER_ARCHITECTURE.md §4.
 final appRouterProvider = Provider<GoRouter>((ref) {
   return GoRouter(
+    navigatorKey: rootNavigatorKey,
     initialLocation: SplashRoute.path,
     refreshListenable: RouterRefreshNotifier(ref),
     redirect: (context, state) {
@@ -234,21 +238,25 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         ],
       ),
       GoRoute(
+        parentNavigatorKey: rootNavigatorKey,
         path: AppRoute.settingsPath(WorkspaceType.player),
         name: 'player-settings',
         builder: (context, state) => const SettingsScreen(workspace: WorkspaceType.player),
       ),
       GoRoute(
+        parentNavigatorKey: rootNavigatorKey,
         path: AppRoute.settingsPath(WorkspaceType.coach),
         name: 'coach-settings',
         builder: (context, state) => const SettingsScreen(workspace: WorkspaceType.coach),
       ),
       GoRoute(
+        parentNavigatorKey: rootNavigatorKey,
         path: AppRoute.notificationsPath(WorkspaceType.player),
         name: 'player-notifications',
         builder: (context, state) => const NotificationCenterScreen(),
       ),
       GoRoute(
+        parentNavigatorKey: rootNavigatorKey,
         path: AppRoute.notificationsPath(WorkspaceType.coach),
         name: 'coach-notifications',
         builder: (context, state) => const NotificationCenterScreen(),
@@ -258,11 +266,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       // same "pushed from within the subtree" pattern as every other
       // non-tab destination above.
       GoRoute(
+        parentNavigatorKey: rootNavigatorKey,
         path: AppRoute.razPath(WorkspaceType.player),
         name: 'player-raz',
         builder: (context, state) => const RazScreen(workspace: WorkspaceType.player),
       ),
       GoRoute(
+        parentNavigatorKey: rootNavigatorKey,
         path: AppRoute.razPath(WorkspaceType.coach),
         name: 'coach-raz',
         builder: (context, state) => const RazScreen(workspace: WorkspaceType.coach),
@@ -273,27 +283,32 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       // entirely, not just hidden behind a UI toggle.
       if (kDebugMode) ...[
         GoRoute(
+          parentNavigatorKey: rootNavigatorKey,
           path: AppRoute.diagnosticsPath(WorkspaceType.player),
           name: 'player-diagnostics',
           builder: (context, state) => const DiagnosticsScreen(workspace: WorkspaceType.player),
         ),
         GoRoute(
+          parentNavigatorKey: rootNavigatorKey,
           path: AppRoute.diagnosticsPath(WorkspaceType.coach),
           name: 'coach-diagnostics',
           builder: (context, state) => const DiagnosticsScreen(workspace: WorkspaceType.coach),
         ),
       ],
       GoRoute(
+        parentNavigatorKey: rootNavigatorKey,
         path: AppRoute.becomeCoachPath,
         name: 'become-a-coach',
         builder: (context, state) => const BecomeACoachScreen(),
       ),
       GoRoute(
+        parentNavigatorKey: rootNavigatorKey,
         path: AppRoute.becomeCoachCompletePath,
         name: 'become-a-coach-complete',
         builder: (context, state) => const BecomeACoachCompleteScreen(),
       ),
       GoRoute(
+        parentNavigatorKey: rootNavigatorKey,
         path: AppRoute.coachTeamPlayerPathPattern,
         name: 'coach-team-player-detail',
         builder: (context, state) =>
@@ -304,6 +319,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       // Dashboard's Active Alerts card, the same "pushed from within the
       // subtree, not a tab" pattern as Player Detail above.
       GoRoute(
+        parentNavigatorKey: rootNavigatorKey,
         path: AppRoute.coachAlertsPath,
         name: 'coach-alerts',
         builder: (context, state) => const AlertsScreen(),
@@ -314,6 +330,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       // scope (DECISIONS.md ADR-004: in scope for MVP). Now real, reached
       // the same "pushed from the Dashboard, not a tab" way as Alerts.
       GoRoute(
+        parentNavigatorKey: rootNavigatorKey,
         path: AppRoute.coachLivePath,
         name: 'coach-live',
         builder: (context, state) => const LiveTeamMonitoringScreen(),
@@ -322,6 +339,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       // same "pushed from within the subtree, not a tab" pattern as
       // Player Detail/Alerts above.
       GoRoute(
+        parentNavigatorKey: rootNavigatorKey,
         path: AppRoute.playerJoinTeamPath,
         name: 'player-join-team',
         builder: (context, state) => const JoinTeamScreen(),

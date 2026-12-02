@@ -1,6 +1,7 @@
 import { defineSecret } from "firebase-functions/params";
 import { LlmProvider } from "./llmProvider";
 import { GeminiProvider } from "./geminiProvider";
+import { SarvamLlmProvider } from "./sarvamLlmProvider";
 import { withResilience } from "./resilientProvider";
 
 /**
@@ -13,37 +14,39 @@ import { withResilience } from "./resilientProvider";
 export const GEMINI_API_KEY = defineSecret("GEMINI_API_KEY");
 
 /**
- * The Model Router — Phase 17 §3. Every provider Vikzar could ever use
- * (Gemini today; Claude, OpenAI, a local model, or a future provider
- * later) satisfies the same {@link LlmProvider} interface — one
- * `generateText(messages)` method, nothing provider-specific leaking
- * upward. `razConversation.ts` and every Callable that renders a
- * `FootballReasoning` call {@link routeToProvider}, never `new
- * GeminiProvider(...)` directly, so adding a provider later is a new
- * `case` in this switch — not a change to the Reasoning Engine, the
- * render step, any Callable, or anything in Flutter (which never knew
- * a provider existed in the first place).
- *
- * Only `"gemini"` is registered today, on purpose: Vikzar has exactly
- * one real, working LLM integration. Wiring a `ClaudeProvider`/
- * `OpenAiProvider` class here that doesn't call a real API would be the
- * kind of provider-specific placeholder this phase explicitly rules
- * out — this router's job is to make adding a real one later purely
- * additive, not to pretend one already exists.
+ * Sarvam LLM is an opt-in provider and is not part of the production RAZ
+ * route yet. Keep its credential optional so deploying the Gemini path does
+ * not prompt for a secret that is not used. When we enable this provider for
+ * a callable, bind `SARVAM_LLM_API_KEY` to that callable and replace this
+ * environment lookup with a SecretParam in that deployment change.
  */
-export type ModelProviderId = "gemini" | "claude" | "openai" | "local";
+function optionalSarvamLlmApiKey(): string | undefined {
+  return process.env.SARVAM_LLM_API_KEY || undefined;
+}
+
+/**
+ * The Model Router — Phase 17 §3. Every provider Vikzar could ever use
+ * (Sarvam, Gemini, Claude, OpenAI) satisfies the same {@link LlmProvider} interface.
+ */
+export type ModelProviderId = "gemini" | "sarvam" | "claude" | "openai" | "local";
 
 export function routeToProvider(preferred: ModelProviderId = "gemini"): LlmProvider {
   switch (preferred) {
+    case "sarvam": {
+      const key = optionalSarvamLlmApiKey();
+      if (!key) throw new Error("SARVAM_LLM_API_KEY is not configured.");
+      return withResilience(
+        new SarvamLlmProvider(key, process.env.SARVAM_LLM_MODEL || "sarvam-105b-conversations"),
+        "sarvam",
+      );
+    }
     case "gemini":
       return withResilience(new GeminiProvider(GEMINI_API_KEY.value()), "gemini");
     case "claude":
     case "openai":
     case "local":
       throw new Error(
-        `No provider registered for "${preferred}" yet — only "gemini" is available today. ` +
-          `Add a class implementing LlmProvider (see geminiProvider.ts for the pattern) and a new ` +
-          `case in routeToProvider() to register one; nothing above this file needs to change.`
+        `No provider registered for "${preferred}" yet.`
       );
   }
 }

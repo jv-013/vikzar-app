@@ -57,7 +57,7 @@ class TeamRepositoryImpl implements TeamRepository {
   Future<Result<void>> joinTeamAsCoach({required String teamId}) async {
     try {
       final callable = _functions.httpsCallable('joinTeamAsCoach');
-      await callable.call<Map<String, dynamic>>({'teamId': teamId});
+      await callable.call<Map<String, dynamic>>({'inviteCode': teamId});
       return const Result.success(null);
     } catch (e) {
       return Result.failure(mapCloudFunctionError(e));
@@ -68,11 +68,13 @@ class TeamRepositoryImpl implements TeamRepository {
   Future<Result<String>> createTeamInvite({
     required String teamId,
     bool regenerate = false,
+    String role = 'player',
   }) async {
     try {
       final callable = _functions.httpsCallable('createTeamInvite');
       final response = await callable.call<Map<String, dynamic>>({
         'teamId': teamId,
+        'role': role,
         if (regenerate) 'regenerate': true,
       });
       return Result.success(response.data['inviteCode'] as String);

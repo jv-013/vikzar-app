@@ -18,7 +18,7 @@ import { parseJoinTeamWithInvitePayload } from "../contracts/types";
  * transaction, entirely from `request.auth.uid` — never a client-claimed
  * uid or teamId.
  */
-export const joinTeamWithInvite = onCall(async (request) => {
+export const joinTeamWithInvite = onCall({ enforceAppCheck: true }, async (request) => {
   const uid = requireSignedIn(request);
   const payload = parseJoinTeamWithInvitePayload(request.data);
   await enforceRateLimit(uid, "joinTeamWithInvite", { maxCalls: 10, windowSeconds: 60 });
@@ -30,7 +30,11 @@ export const joinTeamWithInvite = onCall(async (request) => {
   const teamId = await db().runTransaction(async (tx) => {
     const [inviteSnap, userSnap] = await Promise.all([tx.get(inviteRef), tx.get(userRef)]);
 
-    if (!inviteSnap.exists || inviteSnap.data()?.["active"] !== true) {
+    if (
+      !inviteSnap.exists ||
+      inviteSnap.data()?.["active"] !== true ||
+      (inviteSnap.data()?.["role"] ?? "player") !== "player"
+    ) {
       throw new HttpsError("not-found", "This invite code is invalid or has expired.");
     }
     const resolvedTeamId = inviteSnap.data()?.["teamId"] as string;

@@ -100,7 +100,7 @@ void main() {
     testWidgets('the Unacknowledged filter hides already-acknowledged alerts', (tester) async {
       await _pump(tester, [
         _alert('a1', acknowledged: true, message: 'Already handled.'),
-        _alert('a2', acknowledged: false, message: 'Still open.'),
+        _alert('a2', message: 'Still open.'),
       ]);
 
       expect(find.text('Already handled.'), findsOneWidget);

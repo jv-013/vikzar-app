@@ -16,15 +16,9 @@ import 'app.dart';
 /// hand-written (see DECISIONS.md ADR-050 for how the connection was
 /// made, and ADR-042 for the placeholder era this supersedes).
 ///
-/// **`firestore.rules`/`storage.rules` are authored in this repository
-/// (Phase 8B) but not deployed to the Firebase Console.** Confirmed via
-/// live testing at Phase 8C (DECISIONS.md ADR-054): the live project
-/// still runs its original default-deny rules, so every Firestore call
-/// currently fails with `permission-denied` until a project owner runs
-/// the deploy themselves. No Cloud Functions exist either. Every
-/// repository still maps every such failure to a calm `Failure` state,
-/// never a crash — but a `permission-denied` failure is the *expected*,
-/// reproducible result of every write today, not a rare edge case.
+/// **`firestore.rules`/`storage.rules` and Cloud Functions are deployed to
+/// `vikzar-prod` by the authenticated release pipeline.** The app still
+/// maps transient Firebase failures to calm `Failure` states, never a crash.
 ///
 /// The three-flavor `main_development.dart` / `main_staging.dart` /
 /// `main_production.dart` split from FLUTTER_ARCHITECTURE.md §14 remains
@@ -39,8 +33,8 @@ Future<void> bootstrap() async {
     await Firebase.initializeApp(
       options: DefaultFirebaseOptions.currentPlatform,
     );
-    // Phase 13 §9 — see app_check_service.dart for exactly what this
-    // does and does not do yet (not yet enforced anywhere).
+    // Phase 13 §9 — see app_check_service.dart for platform registration and
+    // the callable enforcement boundary.
     await activateAppCheck();
   } catch (error, stackTrace) {
     // Guards against genuine transient/environment failures (e.g. no
@@ -57,6 +51,7 @@ Future<void> bootstrap() async {
 
   // RC2.1: Intentional splash screen presentation delay.
   await Future<void>.delayed(const Duration(milliseconds: 600));
+
   WidgetsBinding.instance.allowFirstFrame();
 
   runApp(

@@ -99,7 +99,8 @@ export function buildConversationMessages(
   reasoning: FootballReasoning,
   question: string,
   history: ConversationTurn[],
-  mode: ConversationMode = "text"
+  mode: ConversationMode = "text",
+  episodicMemories?: string[]
 ): LlmMessage[] {
   const audience = reasoning.audience;
   const historyBlock = history
@@ -110,15 +111,21 @@ export function buildConversationMessages(
     )
     .join("\n\n");
 
+  const memoryBlock =
+    episodicMemories && episodicMemories.length > 0
+      ? `\n\nLong-term athlete & club memory (from Supermemory):\n${episodicMemories.map((m) => `- ${m}`).join("\n")}`
+      : "";
+
   return [
     { role: "system", content: RAZ_SYSTEM_INSTRUCTION },
     {
       role: "user",
       content:
         `Current football reasoning for this ${audience}:\n${reasoningBlock(reasoning)}` +
+        memoryBlock +
         (historyBlock ? `\n\nEarlier in this conversation:\n${historyBlock}` : "") +
         `\n\nThe ${audience} asks: "${question}"\n\n` +
-        `Answer using only the reasoning above. If it doesn't cover what they asked, say so directly. ` +
+        `Answer using the reasoning and memory above. If it doesn't cover what they asked, say so directly. ` +
         (mode === "voice" ? VOICE_LENGTH_INSTRUCTION : TEXT_LENGTH_INSTRUCTION),
     },
   ];

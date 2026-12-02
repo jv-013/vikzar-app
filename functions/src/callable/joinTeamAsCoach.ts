@@ -7,29 +7,30 @@ import { enforceRateLimit } from "../lib/rateLimit";
 import { parseJoinTeamAsCoachPayload } from "../contracts/types";
 
 /**
- * Phase 15 — Coach onboarding's "Join an existing team" mode, moved
- * server-side. Keeps the exact same UX (a coach types the team's id,
- * shared out-of-band by whoever manages that team) — this only replaces
- * the previous direct client write of `teams/{teamId}.coachIds` (which
- * let anyone who ever learned a teamId self-add as a co-coach with no
- * server-side check at all) with an authorized, validated Callable.
+ * Coach onboarding's "Join an existing team" mode. A coach must redeem an
+ * explicitly minted coach invite; knowing a team ID is never sufficient to
+ * self-promote into that team.
  */
-export const joinTeamAsCoach = onCall(async (request) => {
+export const joinTeamAsCoach = onCall({ enforceAppCheck: true }, async (request) => {
   const uid = requireSignedIn(request);
   const payload = parseJoinTeamAsCoachPayload(request.data);
   await enforceRateLimit(uid, "joinTeamAsCoach", { maxCalls: 5, windowSeconds: 60 });
 
-  const teamRef = db().collection("teams").doc(payload.teamId);
-  const teamSnap = await teamRef.get();
-  if (!teamSnap.exists) {
-    throw new HttpsError("not-found", `teams/${payload.teamId} does not exist.`);
-  }
-
-  await teamRef.update({
-    coachIds: FieldValue.arrayUnion(uid),
-    updatedAt: Timestamp.now(),
+  const inviteRef = db().collection("teamInvites").doc(payload.inviteCode.trim().toUpperCase());
+  const teamId = await db().runTransaction(async (tx) => {
+    const inviteSnap = await tx.get(inviteRef);
+    const invite = inviteSnap.data();
+    if (!inviteSnap.exists || invite?.["active"] !== true || invite?.["role"] !== "coach") {
+      throw new HttpsError("not-found", "This coach invite code is invalid or has expired.");
+    }
+    const teamId = invite["teamId"] as string;
+    const teamRef = db().collection("teams").doc(teamId);
+    const teamSnap = await tx.get(teamRef);
+    if (!teamSnap.exists) throw new HttpsError("not-found", "This team no longer exists.");
+    tx.update(teamRef, { coachIds: FieldValue.arrayUnion(uid), updatedAt: Timestamp.now() });
+    return teamId;
   });
 
-  logger.info("join_team_as_coach_succeeded", { teamId: payload.teamId, uid });
-  return { teamId: payload.teamId };
+  logger.info("join_team_as_coach_succeeded", { teamId, uid });
+  return { teamId };
 });

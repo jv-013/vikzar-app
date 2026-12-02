@@ -85,22 +85,37 @@ class AuthController extends Notifier<AuthFlowState> {
     state = state.copyWith(magicLinkSent: false, clearFailure: true);
   }
 
-  /// Step 2: called with the URL the app was opened with (a Universal
-  /// Link/App Link tap, or a deferred cold-start launch URL) once
-  /// [AuthDatasource.isSignInWithEmailLink] confirms it's a Firebase
-  /// sign-in link. Does nothing if there's no locally remembered pending
-  /// email — e.g. the link is opened on a device that never requested it.
-  Future<void> completeSignInWithLink(String link) async {
-    final repository = ref.read(authRepositoryProvider);
-    if (!repository.isSignInWithEmailLink(link)) return;
+  bool isSignInWithEmailLink(String link) =>
+      ref.read(authRepositoryProvider).isSignInWithEmailLink(link);
 
-    final email = state.pendingEmail.isNotEmpty
-        ? state.pendingEmail
-        : ref.read(pendingEmailLinkStoreProvider).read();
-    if (email == null || email.isEmpty) return;
+  /// Step 2: called with the URL the app was opened with (a Universal
+  /// Link/App Link tap, a deferred cold-start launch URL, or pasted in
+  /// by the user) once [AuthDatasource.isSignInWithEmailLink] confirms
+  /// it's a Firebase sign-in link.
+  Future<void> completeSignInWithLink(String link, {String? emailOverride}) async {
+    final cleanLink = link.trim();
+    final repository = ref.read(authRepositoryProvider);
+    if (!repository.isSignInWithEmailLink(cleanLink)) {
+      state = state.copyWith(
+        failure: const AuthFailure(message: 'invalid-email-link'),
+      );
+      return;
+    }
+
+    final email = (emailOverride != null && emailOverride.trim().isNotEmpty)
+        ? emailOverride.trim()
+        : (state.pendingEmail.isNotEmpty
+            ? state.pendingEmail
+            : ref.read(pendingEmailLinkStoreProvider).read());
+    if (email == null || email.isEmpty) {
+      state = state.copyWith(
+        failure: const AuthFailure(message: 'invalid-email'),
+      );
+      return;
+    }
 
     await _run(() async {
-      final result = await repository.signInWithEmailLink(email: email, emailLink: link);
+      final result = await repository.signInWithEmailLink(email: email, emailLink: cleanLink);
       if (result.isSuccess) {
         await ref.read(pendingEmailLinkStoreProvider).clear();
       }

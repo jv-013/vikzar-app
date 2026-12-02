@@ -18,6 +18,7 @@ import '../../../notifications/presentation/controllers/notifications_controller
 import '../../../raz/presentation/widgets/raz_daily_brief_card.dart';
 import '../../../sessions/domain/models/planned_session.dart';
 import '../../../sessions/presentation/controllers/planned_sessions_controller.dart';
+import '../../../sessions/presentation/widgets/captured_sessions_panel.dart';
 import '../../../team/presentation/controllers/team_roster_controller.dart';
 import '../../../team/presentation/widgets/invite_players_dialog.dart';
 import '../controllers/squad_summary_controller.dart';
@@ -95,10 +96,7 @@ class CoachHomeScreen extends ConsumerWidget {
               const SizedBox(height: SpacingTokens.space32),
               Text('Recent Reports', style: theme.textTheme.titleLarge),
               const SizedBox(height: SpacingTokens.space8),
-              const SectionEmptyState(
-                icon: Symbols.description,
-                headline: 'No reports yet.',
-              ),
+              const CapturedSessionsPanel(workspace: WorkspaceType.coach),
               const SizedBox(height: SpacingTokens.space32),
               RecentActivityFeed(
                 title: 'Recent Team Activity',
@@ -392,6 +390,11 @@ class _QuickActions extends StatelessWidget {
       spacing: SpacingTokens.space12,
       runSpacing: SpacingTokens.space8,
       children: [
+        TextButton.icon(
+          onPressed: () => context.push(AppRoute.coachLivePath),
+          icon: const Icon(Symbols.sports_soccer),
+          label: const Text('Live Pitch HUD'),
+        ),
         TextButton.icon(
           onPressed: teamId == null ? null : () => showInvitePlayersDialog(context, teamId!),
           icon: const Icon(Symbols.person_add),

@@ -17,7 +17,7 @@ class RazVoiceSettings {
     this.wakeWordEnabled = false,
     this.speechRate = 0.5,
     this.speechVolume = 1.0,
-    this.voiceName,
+    this.presetName,
   });
 
   /// Off by default — an always-on-while-foregrounded microphone is an
@@ -30,29 +30,20 @@ class RazVoiceSettings {
   /// 0.0–1.0.
   final double speechVolume;
 
-  /// The platform TTS engine's own identifier for the chosen voice
-  /// (`RazVoiceOption.name`) — `null` means "platform default," never a
-  /// fake pre-selection before the athlete has actually chosen
-  /// anything. Stored as the raw engine identifier, not a "male"/
-  /// "female" label, so it stays meaningful even on a platform where
-  /// gender metadata isn't available for every voice (see
-  /// `FlutterTtsSynthesizer._deriveGender`) — the label shown in
-  /// Settings is derived at display time from whatever
-  /// `RazSpeechSynthesizer.availableVoices` reports for this name.
-  final String? voiceName;
+  final String? presetName;
 
   RazVoiceSettings copyWith({
     bool? wakeWordEnabled,
     double? speechRate,
     double? speechVolume,
-    String? voiceName,
-    bool clearVoiceName = false,
+    String? presetName,
+    bool clearPresetName = false,
   }) {
     return RazVoiceSettings(
       wakeWordEnabled: wakeWordEnabled ?? this.wakeWordEnabled,
       speechRate: speechRate ?? this.speechRate,
       speechVolume: speechVolume ?? this.speechVolume,
-      voiceName: clearVoiceName ? null : (voiceName ?? this.voiceName),
+      presetName: clearPresetName ? null : (presetName ?? this.presetName),
     );
   }
 }

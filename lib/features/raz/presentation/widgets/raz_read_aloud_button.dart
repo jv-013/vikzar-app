@@ -15,9 +15,18 @@ import '../../data/providers/raz_speech_providers.dart';
 /// synthesizer's own cancel-then-speak model), with no coordination
 /// code needed here.
 class RazReadAloudButton extends ConsumerStatefulWidget {
-  const RazReadAloudButton({super.key, required this.text});
+  const RazReadAloudButton({
+    super.key,
+    required this.text,
+    this.tooltip = 'Read aloud',
+    this.onDeviceOnly = false,
+    this.textAtTap,
+  });
 
   final String text;
+  final String tooltip;
+  final bool onDeviceOnly;
+  final String Function()? textAtTap;
 
   @override
   ConsumerState<RazReadAloudButton> createState() => _RazReadAloudButtonState();
@@ -32,20 +41,25 @@ class _RazReadAloudButtonState extends ConsumerState<RazReadAloudButton> {
     return IconButton(
       icon: Icon(_speakingThis ? Symbols.stop_circle : Symbols.play_circle),
       color: theme.colorScheme.secondary,
-      tooltip: _speakingThis ? 'Stop' : 'Read aloud',
+      tooltip: _speakingThis ? 'Stop' : widget.tooltip,
       onPressed: widget.text.trim().isEmpty ? null : _toggle,
     );
   }
 
   Future<void> _toggle() async {
-    final synthesizer = ref.read(razSpeechSynthesizerProvider);
+    final synthesizer = ref.read(widget.onDeviceOnly
+        ? razLocalSpeechSynthesizerProvider
+        : razSpeechSynthesizerProvider);
     if (_speakingThis) {
       await synthesizer.stop();
       if (mounted) setState(() => _speakingThis = false);
       return;
     }
     setState(() => _speakingThis = true);
-    await synthesizer.speak(widget.text);
-    if (mounted) setState(() => _speakingThis = false);
+    try {
+      await synthesizer.speak(widget.textAtTap?.call() ?? widget.text);
+    } finally {
+      if (mounted) setState(() => _speakingThis = false);
+    }
   }
 }

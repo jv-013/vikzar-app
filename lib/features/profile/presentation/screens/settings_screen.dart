@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
 import '../../../../design_system/components/vikzar_bottom_sheet.dart';
+import '../../../../design_system/components/vikzar_button.dart';
 import '../../../../design_system/components/vikzar_list_row.dart';
 import '../../../../design_system/components/vikzar_section_header.dart';
 import '../../../../design_system/components/vikzar_segmented_control.dart';
@@ -84,37 +85,9 @@ class SettingsScreen extends ConsumerWidget {
                   leading: Icon(Symbols.music_note, color: theme.colorScheme.onSurface),
                   title: 'Music',
                   subtitle: MusicProviderType.none.label,
-                  onTap: () => _showInfoSheet(
-                    context,
-                    title: 'Music',
-                    body: 'Spotify and Apple Music support is coming soon — connect your '
-                        "music to play alongside your training sessions once it's ready.",
-                  ),
+                  onTap: () => _showMusicComingSoonSheet(context),
                 ),
               const VikzarSectionHeader('Voice'),
-              VikzarListRow(
-                leading: Icon(Symbols.mic, color: theme.colorScheme.onSurface),
-                title: '"Hey Raz"',
-                subtitle: 'Keeps the mic listening for "Hey Raz" while Vikzar is open. Uses more battery. Off by default.',
-                trailing: Switch(
-                  value: voiceSettings.wakeWordEnabled,
-                  onChanged: voiceSettingsNotifier.setWakeWordEnabled,
-                ),
-                onTap: () => _showInfoSheet(
-                  context,
-                  title: '"Hey Raz"',
-                  body: 'When this is on, Vikzar keeps the microphone listening for the wake '
-                      "word using your phone's own speech recognition — the same recognition "
-                      'used when you tap the mic to talk. It only listens while Vikzar is open '
-                      "in the foreground, and switches off automatically the moment you leave "
-                      "the app or put your phone to sleep — it never listens in the background. "
-                      "Because the microphone stays active the whole time the app is open, this "
-                      "uses more battery than Push-to-Talk. Vikzar's own servers only ever see a "
-                      'question after you say "Hey Raz" and ask one — not before. This is why '
-                      'it is off by default: Push-to-Talk (tap the mic) gets you the same RAZ '
-                      'without the battery trade-off.',
-                ),
-              ),
               const _RazVoiceSelector(),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: SpacingTokens.space16),
@@ -236,7 +209,10 @@ class _RazVoiceSelector extends ConsumerWidget {
           ),
           const SizedBox(height: SpacingTokens.space8),
           DropdownButtonFormField<String>(
-            initialValue: voiceSettings.voiceName ?? 'default',
+            initialValue: (() {
+              final validValues = ['default', ...availablePresets.map((p) => p.preset.name)];
+              return validValues.contains(voiceSettings.presetName) ? voiceSettings.presetName : 'default';
+            })(),
             decoration: const InputDecoration(
               contentPadding: EdgeInsets.symmetric(horizontal: SpacingTokens.space12),
               border: OutlineInputBorder(),
@@ -248,20 +224,152 @@ class _RazVoiceSelector extends ConsumerWidget {
               ),
               ...availablePresets.map((preset) {
                 return DropdownMenuItem(
-                  value: preset.voiceName,
+                  value: preset.preset.name,
                   child: Text(preset.preset.displayLabel),
                 );
               }),
             ],
             onChanged: (value) {
-              final newVoiceName = value == 'default' ? null : value;
-              ref.read(razVoiceSettingsControllerProvider.notifier).setVoiceName(newVoiceName);
+              final newPresetName = value == 'default' ? null : value;
+              ref.read(razVoiceSettingsControllerProvider.notifier).setPresetName(newPresetName);
             },
+          ),
+          const SizedBox(height: SpacingTokens.space4),
+          Text(
+            'Depending on your device, some presets may fall back to the closest available voice if a distinct male/female voice is not installed.',
+            style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
           ),
         ],
       ),
     );
   }
+}
+
+void _showMusicComingSoonSheet(BuildContext context) {
+  VikzarBottomSheet.show<void>(
+    context,
+    builder: (context) {
+      final theme = Theme.of(context);
+      return SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(SpacingTokens.space24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Symbols.headphones, size: 32, color: theme.colorScheme.primary),
+                  const SizedBox(width: SpacingTokens.space12),
+                  Text(
+                    'Music Integration',
+                    style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold),
+                  ),
+                ],
+              ),
+              const SizedBox(height: SpacingTokens.space8),
+              Text(
+                'Coming Soon',
+                style: theme.textTheme.titleSmall?.copyWith(
+                  color: theme.colorScheme.primary,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 1.2,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: SpacingTokens.space24),
+              Container(
+                padding: const EdgeInsets.all(SpacingTokens.space16),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF1DB954).withValues(alpha: 0.1),
+                  border: Border.all(color: const Color(0xFF1DB954).withValues(alpha: 0.3)),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Symbols.play_circle, color: Color(0xFF1DB954), size: 32),
+                    const SizedBox(width: SpacingTokens.space16),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Spotify',
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.bold,
+                              color: const Color(0xFF1DB954),
+                            ),
+                          ),
+                          Text(
+                            'In development',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: SpacingTokens.space12),
+              Container(
+                padding: const EdgeInsets.all(SpacingTokens.space16),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFA243C).withValues(alpha: 0.1),
+                  border: Border.all(color: const Color(0xFFFA243C).withValues(alpha: 0.3)),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Symbols.music_note, color: Color(0xFFFA243C), size: 32),
+                    const SizedBox(width: SpacingTokens.space16),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Apple Music',
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.bold,
+                              color: const Color(0xFFFA243C),
+                            ),
+                          ),
+                          Text(
+                            'In development',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: SpacingTokens.space24),
+              Text(
+                'Play your favorite training playlists directly inside Vikzar. '
+                'Control playback seamlessly without ever switching apps.',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                  height: 1.5,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: SpacingTokens.space32),
+              VikzarButton(
+                label: 'Got It',
+                onPressed: () => Navigator.of(context).pop(),
+              ),
+              const SizedBox(height: SpacingTokens.space8),
+            ],
+          ),
+        ),
+      );
+    },
+  );
 }
 
 void _showInfoSheet(BuildContext context, {required String title, required String body}) {

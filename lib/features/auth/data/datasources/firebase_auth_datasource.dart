@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:crypto/crypto.dart';
 import 'package:firebase_auth/firebase_auth.dart' as fb;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_sign_in/google_sign_in.dart' as google;
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
@@ -13,14 +14,16 @@ import 'auth_datasource.dart';
 
 /// The actual emailed sign-in link's host+path is Firebase's own
 /// `/__/auth/links` on this domain, not this continue URL — this value
-/// only becomes the `continueUrl` *parameter* carried through it, shown
-/// on the web fallback page if the app couldn't be opened. Both
-/// `hosting/.well-known/assetlinks.json` (Android Digital Asset Links)
-/// and this continue page (`hosting/finishSignIn.html`) are deployed —
-/// see DECISIONS.md's Phase 17 ADR for the Android App Links
-/// verification this unlocks and the two other providers' remaining
-/// project-owner gaps.
-const _emailLinkContinueUrl = 'https://vikzar-prod.firebaseapp.com/finishSignIn';
+/// only becomes the `continueUrl` *parameter* carried through it.
+/// On web (such as localhost testing or web app hosting), we dynamically
+/// route back to the current web origin; on mobile, it points to the
+/// fallback page (`hosting/finishSignIn.html`).
+String get _emailLinkContinueUrl {
+  if (kIsWeb) {
+    return Uri.base.origin;
+  }
+  return 'https://vikzar-prod.firebaseapp.com/finishSignIn';
+}
 
 /// The only file in `features/auth` permitted to import `firebase_auth`
 /// (or the provider SDKs it delegates to) directly, per
@@ -41,6 +44,11 @@ class FirebaseAuthDatasource implements AuthDatasource {
   @override
   Future<void> signInWithGoogle() async {
     try {
+      if (kIsWeb) {
+        final googleProvider = fb.GoogleAuthProvider();
+        await _auth.signInWithPopup(googleProvider);
+        return;
+      }
       if (!_googleSignInInitialized) {
         await google.GoogleSignIn.instance.initialize();
         _googleSignInInitialized = true;
@@ -58,6 +66,9 @@ class FirebaseAuthDatasource implements AuthDatasource {
       }
       throw AuthDatasourceException('google-sign-in-${e.code.name}');
     } on fb.FirebaseAuthException catch (e) {
+      if (e.code == 'popup-closed-by-user') {
+        throw const AuthDatasourceException('google-sign-in-cancelled');
+      }
       throw AuthDatasourceException(e.code);
     }
   }

@@ -1,50 +1,75 @@
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { Timestamp } from "firebase-admin/firestore";
-import * as logger from "firebase-functions/logger";
 import { db } from "../lib/admin";
 import { requireIngestionPrincipal, requireOrgInScope, requireTeamInScope } from "../lib/ingestionAuth";
+import { captureReservations } from "../lib/captureReservations";
+import { enforceRateLimit } from "../lib/rateLimit";
 import { parseStartSessionPayload } from "../contracts/types";
 
-/**
- * BACKEND_SPECIFICATION.md §17/§21.3 — creates `sessions/{sessionId}` with
- * `status: "live"`. Cloud-Function-only write, per §1.8 ("Never
- * client-written"). Fails with `already-exists` if the caller reuses a
- * `sessionId` — §21.1 requires the laptop to generate a fresh UUID v4 per
- * session; a collision means a client bug, not a valid retry (a retry of
- * `startSession` itself would be redundant since the first call already
- * succeeded, and the laptop's own offline-buffering strategy is scoped to
- * `ingestLiveTick`, per §19).
- */
 export const startSession = onCall(async (request) => {
   const claims = requireIngestionPrincipal(request);
+  await enforceRateLimit(request.auth!.uid, "startSession", { maxCalls: 60, windowSeconds: 60 });
   const payload = parseStartSessionPayload(request.data);
-  requireTeamInScope(claims, payload.teamId ?? null);
-  requireOrgInScope(claims, payload.orgId ?? null);
-
-  const ref = db().collection("sessions").doc(payload.sessionId);
-  const existing = await ref.get();
-  if (existing.exists) {
-    throw new HttpsError(
-      "already-exists",
-      `sessions/${payload.sessionId} already exists.`
-    );
+  const uid = request.auth!.uid;
+  const { sessionId, playerId, teamId, deviceIds, captureId } = payload;
+  requireTeamInScope(claims, teamId);
+  requireOrgInScope(claims, payload.orgId);
+  if (captureId != null && teamId == null) {
+    throw new HttpsError("invalid-argument", "A measured capture must belong to a team.");
   }
 
+  const ref = db().collection("sessions").doc(sessionId);
   const now = Timestamp.now();
-  await ref.set({
-    sessionId: payload.sessionId,
-    playerId: payload.playerId,
-    ...(payload.teamId != null ? { teamId: payload.teamId } : {}),
-    ...(payload.orgId != null ? { orgId: payload.orgId } : {}),
-    type: payload.type,
-    deviceIds: payload.deviceIds,
-    status: "live",
-    startedAt: Timestamp.fromDate(payload.startedAt),
-    generatedBy: "laptop_ingestion_pipeline",
-    createdAt: now,
-    updatedAt: now,
-  });
+  const startedAt = Timestamp.fromDate(payload.startedAt);
 
-  logger.info("start_session_succeeded", { sessionId: payload.sessionId, playerId: payload.playerId });
-  return { sessionId: payload.sessionId };
+  await db().runTransaction(async (tx) => {
+    const existing = (await tx.get(ref)).data();
+    if (existing) {
+      if (
+        captureId != null && existing["captureId"] === captureId &&
+        existing["ingestorUid"] === uid && existing["playerId"] === playerId &&
+        existing["teamId"] === teamId && existing["status"] === "live" &&
+        existing["type"] === payload.type &&
+        JSON.stringify(existing["deviceIds"]) === JSON.stringify(deviceIds)
+      ) return;
+      throw new HttpsError("already-exists", "A session with this ID already exists.");
+    }
+
+    let playerDisplayName: string | undefined;
+    if (captureId != null && teamId != null) {
+      const team = db().collection("teams").doc(teamId);
+      const reservations = captureReservations(teamId, playerId, deviceIds);
+      const [teamSnap, memberSnap, ...reservationSnaps] = await tx.getAll(
+        team, team.collection("members").doc(playerId), ...reservations
+      );
+      const member = memberSnap.data();
+      if (!teamSnap.exists || member?.["role"] !== "player" || member["status"] !== "active") {
+        throw new HttpsError("failed-precondition", "The player must be on the active team roster.");
+      }
+      if (reservationSnaps.some((snap) => snap.exists)) {
+        throw new HttpsError("failed-precondition", "The player or one of the wearables is already recording.");
+      }
+      if (typeof member["displayName"] === "string" && member["displayName"].trim()) {
+        playerDisplayName = member["displayName"];
+      }
+      for (const reservation of reservations) tx.create(reservation, { sessionId });
+    }
+
+    tx.create(ref, {
+      sessionId,
+      playerId,
+      ...(playerDisplayName == null ? {} : { playerDisplayName }),
+      ...(teamId != null ? { teamId } : {}),
+      ...(payload.orgId != null ? { orgId: payload.orgId } : {}),
+      ...(captureId != null ? { captureId, ingestorUid: uid } : {}),
+      type: payload.type,
+      deviceIds,
+      status: "live",
+      startedAt,
+      generatedBy: "laptop_ingestion_pipeline",
+      createdAt: now,
+      updatedAt: now,
+    });
+  });
+  return { sessionId, playerId };
 });

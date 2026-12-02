@@ -2,7 +2,7 @@ import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { Timestamp } from "firebase-admin/firestore";
 import * as logger from "firebase-functions/logger";
 import { db } from "../lib/admin";
-import { requireIngestionPrincipal, requireTeamInScope } from "../lib/ingestionAuth";
+import { requireIngestionPrincipal, requireOrgInScope, requireTeamInScope } from "../lib/ingestionAuth";
 import { enforceRateLimit } from "../lib/rateLimit";
 import { parseIngestLiveTickPayload } from "../contracts/types";
 
@@ -60,15 +60,31 @@ export const ingestLiveTick = onCall(async (request) => {
         `sessions/${payload.sessionId} does not exist — call startSession first.`
       );
     }
-    if (sessionSnap.data()?.["status"] !== "live") {
+    const session = sessionSnap.data()!;
+    if (session["status"] !== "live") {
       throw new HttpsError(
         "failed-precondition",
         `sessions/${payload.sessionId} is not live.`
       );
     }
 
-    const sessionTeamId = sessionSnap.data()?.["teamId"] as string | undefined;
+    const sessionTeamId = session["teamId"] as string | undefined;
     requireTeamInScope(claims, sessionTeamId ?? null);
+    requireOrgInScope(claims, session["orgId"] as string | undefined);
+    if (payload.playerId !== session["playerId"]) {
+      throw new HttpsError("invalid-argument", "Player does not match the recorded session.");
+    }
+    const measured = session["captureId"] != null;
+    if (measured && session["ingestorUid"] !== request.auth!.uid) {
+      throw new HttpsError("permission-denied", "This gateway does not own the capture.");
+    }
+    if (measured !== ("peakAccelerationG" in payload.metrics)) {
+      throw new HttpsError("invalid-argument", "Metrics must match the session's capture mode.");
+    }
+    if (measured && (payload.tickTimestamp.getTime() < (session["startedAt"] as Timestamp).toMillis() ||
+        payload.tickTimestamp.getTime() > Date.now() + 30_000)) {
+      throw new HttpsError("invalid-argument", "Measurement time is outside the capture.");
+    }
     if (payload.teamId != null && payload.teamId !== sessionTeamId) {
       throw new HttpsError(
         "invalid-argument",
@@ -98,7 +114,7 @@ export const ingestLiveTick = onCall(async (request) => {
       tickTimestamp: Timestamp.fromDate(payload.tickTimestamp),
       serverReceivedAt: Timestamp.now(),
       connectionStatus: payload.connectionStatus,
-      metrics: payload.metrics,
+      metrics: Object.fromEntries(Object.entries(payload.metrics).filter(([, value]) => value !== undefined)),
       ...(payload.deviceBattery != null ? { deviceBattery: payload.deviceBattery } : {}),
       ...(payload.deviceRssi != null ? { deviceRssi: payload.deviceRssi } : {}),
       ...(payload.capturePhase != null ? { capturePhase: payload.capturePhase } : {}),
@@ -110,6 +126,9 @@ export const ingestLiveTick = onCall(async (request) => {
     ]);
     const now = Timestamp.now();
     for (const deviceId of deviceIds) {
+      if (!(session["deviceIds"] as string[] | undefined)?.includes(deviceId)) {
+        throw new HttpsError("invalid-argument", "Device does not match the recorded session.");
+      }
       const battery = payload.deviceBattery?.[deviceId];
       const rssi = payload.deviceRssi?.[deviceId];
       tx.set(

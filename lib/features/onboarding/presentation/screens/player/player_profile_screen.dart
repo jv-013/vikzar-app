@@ -5,6 +5,7 @@ import 'package:material_symbols_icons/symbols.dart';
 
 import '../../../../../design_system/components/vikzar_bottom_sheet.dart';
 import '../../../../../design_system/components/vikzar_chip_group.dart';
+import '../../../../../design_system/components/vikzar_expandable_section.dart';
 import '../../../../../design_system/components/vikzar_list_row.dart';
 import '../../../../../design_system/components/vikzar_segmented_control.dart';
 import '../../../../../design_system/components/vikzar_text_field.dart';
@@ -38,6 +39,8 @@ class _PlayerProfileScreenState extends ConsumerState<PlayerProfileScreen> {
   PreferredFoot? _foot;
   PlayingPosition? _position;
   TrainingStatus? _trainingStatus;
+  Set<InjuryType> _injuryTypes = {};
+  RecoveryTimeframe? _recoveryTimeframe;
 
   /// Inline validation only becomes visible once the user has tried to
   /// continue with the form incomplete — showing every required field as
@@ -60,6 +63,8 @@ class _PlayerProfileScreenState extends ConsumerState<PlayerProfileScreen> {
     _foot = existing.preferredFoot;
     _position = existing.position;
     _trainingStatus = existing.trainingStatus;
+    _injuryTypes = existing.injuryTypes;
+    _recoveryTimeframe = existing.recoveryTimeframe;
   }
 
   @override
@@ -79,6 +84,8 @@ class _PlayerProfileScreenState extends ConsumerState<PlayerProfileScreen> {
     preferredFoot: _foot,
     position: _position,
     trainingStatus: _trainingStatus,
+    injuryTypes: _injuryTypes,
+    recoveryTimeframe: _recoveryTimeframe,
   );
 
   void _continue() {
@@ -269,6 +276,37 @@ class _PlayerProfileScreenState extends ConsumerState<PlayerProfileScreen> {
                 style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error),
               ),
             ),
+          VikzarExpandableSection(
+            expanded: _trainingStatus != null && _trainingStatus != TrainingStatus.fullyAvailable,
+            child: Padding(
+              padding: const EdgeInsets.only(top: SpacingTokens.space24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Injury Type', style: theme.textTheme.titleSmall),
+                  const SizedBox(height: SpacingTokens.space8),
+                  VikzarChipGroup<InjuryType>(
+                    options: InjuryType.values,
+                    labelBuilder: (type) => type.label,
+                    selected: _injuryTypes,
+                    onChanged: (selection) => setState(() => _injuryTypes = selection),
+                  ),
+                  const SizedBox(height: SpacingTokens.space24),
+                  Text('Expected Recovery', style: theme.textTheme.titleSmall),
+                  const SizedBox(height: SpacingTokens.space8),
+                  VikzarChipGroup<RecoveryTimeframe>(
+                    options: RecoveryTimeframe.values,
+                    labelBuilder: (timeframe) => timeframe.label,
+                    selected: {?_recoveryTimeframe},
+                    multiSelect: false,
+                    onChanged: (selection) => setState(
+                      () => _recoveryTimeframe = selection.isEmpty ? null : selection.first,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ],
       ),
     );

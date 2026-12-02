@@ -50,13 +50,13 @@ void main() {
       (tester) async {
         await _pump(
           tester,
-          AppUser(
+          const AppUser(
             uid: 'u1',
             email: 'p@example.com',
             displayName: 'Jai Vinush',
-            workspaces: const UserWorkspaces(player: PlayerWorkspace()),
+            workspaces: UserWorkspaces(player: PlayerWorkspace()),
             defaultWorkspace: WorkspaceType.player,
-            playerProfile: const PlayerProfile(
+            playerProfile: PlayerProfile(
               level: PlayingLevel.academy,
               age: 21,
               heightCm: 182,
@@ -69,8 +69,9 @@ void main() {
         );
 
         expect(find.text('Status'), findsOneWidget);
-        expect(find.text('Player Stats'), findsOneWidget);
-        expect(find.text('182 cm • 78 kg'), findsOneWidget);
+        expect(find.text('Player Profile'), findsOneWidget);
+        expect(find.text('182 cm'), findsOneWidget);
+        expect(find.text('78 kg'), findsOneWidget);
         expect(find.text('Fully Available'), findsOneWidget);
 
         // Fully Available: no injury-detail section.
@@ -83,13 +84,13 @@ void main() {
       (tester) async {
         await _pump(
           tester,
-          AppUser(
+          const AppUser(
             uid: 'u2',
             email: 'p2@example.com',
             displayName: 'Test Player',
-            workspaces: const UserWorkspaces(player: PlayerWorkspace()),
+            workspaces: UserWorkspaces(player: PlayerWorkspace()),
             defaultWorkspace: WorkspaceType.player,
-            playerProfile: const PlayerProfile(
+            playerProfile: PlayerProfile(
               trainingStatus: TrainingStatus.returnToPlay,
               injuryTypes: {InjuryType.hamstring},
               recoveryTimeframe: RecoveryTimeframe.twoToFourWeeks,
@@ -108,11 +109,11 @@ void main() {
       (tester) async {
         await _pump(
           tester,
-          AppUser(
+          const AppUser(
             uid: 'u3',
             email: 'p3@example.com',
             displayName: 'Solo Player',
-            workspaces: const UserWorkspaces(player: PlayerWorkspace()),
+            workspaces: UserWorkspaces(player: PlayerWorkspace()),
             defaultWorkspace: WorkspaceType.player,
           ),
         );
@@ -127,11 +128,11 @@ void main() {
       (tester) async {
         await _pump(
           tester,
-          AppUser(
+          const AppUser(
             uid: 'u4',
             email: 'p4@example.com',
             displayName: 'Dual Account',
-            workspaces: const UserWorkspaces(
+            workspaces: UserWorkspaces(
               player: PlayerWorkspace(),
               coach: CoachWorkspace(),
             ),

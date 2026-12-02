@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/result/result.dart';
 import '../../../../shared/models/player_profile.dart';
 import '../../../../shared/providers/current_app_user_provider.dart';
-import '../../../../shared/repositories/user_repository_impl.dart';
 import '../../data/repositories/team_repository_impl.dart';
 import '../../domain/models/team.dart';
 
@@ -31,11 +30,8 @@ final teamRosterProvider = StreamProvider.autoDispose.family<Result<List<TeamMem
   return ref.watch(teamRepositoryProvider).watchRoster(teamId);
 });
 
-/// A roster member paired with their own real `trainingStatus` — `null`
-/// until they've set one, or while their own `users/{uid}` read hasn't
-/// resolved yet. Coach entries are excluded; `members` only ever holds
-/// players (a coach's own membership lives on `teams/{teamId}.coachIds`,
-/// never in this subcollection).
+/// A roster member paired with the sanitized profile projection maintained by
+/// the backend. Coaches never read a player's private `users/{uid}` document.
 class RosterEntry {
   const RosterEntry({required this.member, this.trainingStatus});
 
@@ -65,13 +61,7 @@ final teamRosterEntriesProvider = Provider.autoDispose.family<AsyncValue<List<Ro
         for (final member in members.where((m) => m.role == 'player'))
           RosterEntry(
             member: member,
-            trainingStatus: ref
-                .watch(watchUserProvider(member.uid))
-                .value
-                ?.fold(
-                  onSuccess: (user) => user?.playerProfile?.trainingStatus,
-                  onFailure: (_) => null,
-                ),
+            trainingStatus: TrainingStatus.fromName(member.trainingStatus),
           ),
       ]),
       onFailure: (failure) => AsyncValue.error(failure, StackTrace.current),

@@ -16,7 +16,7 @@ import { parseCreateTeamPayload } from "../contracts/types";
  * generates the team's first invite code in the same write so "Invite
  * Player" has something real to show immediately.
  */
-export const createTeam = onCall(async (request) => {
+export const createTeam = onCall({ enforceAppCheck: true }, async (request) => {
   const uid = requireSignedIn(request);
   const payload = parseCreateTeamPayload(request.data);
   // §10 — a human creates a team rarely; bounds an accidental double-tap
@@ -41,6 +41,7 @@ export const createTeam = onCall(async (request) => {
     tx.set(inviteRef, {
       code: inviteCode,
       teamId: teamRef.id,
+      role: "player",
       active: true,
       createdBy: uid,
       createdAt: now,

@@ -31,10 +31,10 @@ export async function buildPlayerContext(uid: string): Promise<PlayerContext> {
   const userSnap = await db().collection("users").doc(uid).get();
   const user = userSnap.data() ?? {};
   const playerProfile = (user["playerProfile"] as Record<string, unknown> | undefined) ?? {};
-  const teamId =
-    ((user["workspaces"] as Record<string, unknown> | undefined)?.["player"] as
-      | Record<string, unknown>
-      | undefined)?.["teamId"] as string | undefined;
+  // `users.workspaces` is a client-visible routing pointer. Never use it as
+  // an authorization source: a compromised client must not be able to make
+  // RAZ read another team's schedule by writing an arbitrary teamId there.
+  const teamId = await resolvePlayerTeamId(uid);
 
   const [
     nextSession,
@@ -79,11 +79,10 @@ export async function buildPlayerContext(uid: string): Promise<PlayerContext> {
 export async function buildCoachContext(uid: string): Promise<CoachContext> {
   const userSnap = await db().collection("users").doc(uid).get();
   const user = userSnap.data() ?? {};
-  const teamIds =
-    (((user["workspaces"] as Record<string, unknown> | undefined)?.["coach"] as
-      | Record<string, unknown>
-      | undefined)?.["teamIds"] as string[] | undefined) ?? [];
-  const teamId = teamIds[0] ?? null;
+  // Resolve coach access from the canonical team document, not the mutable
+  // workspace pointer. This also prevents a player from selecting the
+  // `coach` audience and receiving an unrelated squad's private context.
+  const teamId = await resolveCoachTeamId(uid);
   const displayName = String(user["displayName"] ?? "");
 
   if (teamId == null) {
@@ -143,6 +142,24 @@ export async function buildCoachContext(uid: string): Promise<CoachContext> {
     // real future extension, not something to fake a boolean for today.
     awareness: deriveAwareness({ audience: "coach", podConnected: false }),
   };
+}
+
+async function resolvePlayerTeamId(uid: string): Promise<string | undefined> {
+  const snap = await db()
+    .collectionGroup("members")
+    .where("uid", "==", uid)
+    .limit(1)
+    .get();
+  const member = snap.docs[0];
+  if (!member || member.data()["role"] !== "player" || member.data()["status"] === "inactive") {
+    return undefined;
+  }
+  return member.ref.parent.parent?.id;
+}
+
+async function resolveCoachTeamId(uid: string): Promise<string | null> {
+  const snap = await db().collection("teams").where("coachIds", "array-contains", uid).limit(1).get();
+  return snap.docs[0]?.id ?? null;
 }
 
 /**

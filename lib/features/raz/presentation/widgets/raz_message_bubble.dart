@@ -7,6 +7,7 @@ import '../../../../design_system/tokens/radius.dart';
 import '../../../../design_system/tokens/spacing.dart';
 import '../../domain/models/raz_message.dart';
 import '../../domain/models/raz_response.dart';
+import 'raz_artifact_card.dart';
 
 class RazMessageBubble extends StatelessWidget {
   const RazMessageBubble({super.key, required this.message, this.onSpeak});
@@ -30,7 +31,7 @@ class RazMessageBubble extends StatelessWidget {
     return Align(
       alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
       child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.8),
+        constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.85),
         child: Container(
           padding: const EdgeInsets.all(SpacingTokens.space16),
           margin: const EdgeInsets.symmetric(vertical: SpacingTokens.space4),
@@ -48,6 +49,10 @@ class RazMessageBubble extends StatelessWidget {
                   color: isUser ? theme.colorScheme.onPrimary : theme.colorScheme.onSurface,
                 ),
               ),
+              if (message.artifact != null) ...[
+                const SizedBox(height: SpacingTokens.space8),
+                RazArtifactCard(artifact: message.artifact!),
+              ],
               if (!isUser && message.response != null) ..._razFooter(context, message.response!),
             ],
           ),

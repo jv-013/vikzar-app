@@ -20,7 +20,7 @@ import { parseCreatePlannedSessionPayload } from "../contracts/types";
  * `onPlannedSessionCreated` (triggers/onPlannedSessionCreated.ts) reacts
  * to the resulting document creation to notify the team's players.
  */
-export const createPlannedSession = onCall(async (request) => {
+export const createPlannedSession = onCall({ enforceAppCheck: true }, async (request) => {
   const payload = parseCreatePlannedSessionPayload(request.data);
   const coachUid = await requireCoachOfTeam(request, payload.teamId);
   await enforceRateLimit(coachUid, "createPlannedSession", { maxCalls: 10, windowSeconds: 60 });
